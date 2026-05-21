@@ -68,6 +68,7 @@ export function createSeekBar(
     loopRegion: LoopRegion,
     onProgress?: (progress: number) => void,
     options: {
+        rangeSelection?: boolean;
         loopSelection?: boolean;
         followPlayback?: boolean | PlayheadFollowOptions;
     } = {},
@@ -76,7 +77,7 @@ export function createSeekBar(
         interaction: ViewportInteraction,
     ) => void,
 ): SeekBar {
-    const loopSelection = options.loopSelection !== false;
+    const rangeSelection = options.rangeSelection ?? options.loopSelection ?? false;
     const followPlayback = normalizePlayheadFollowOptions(options.followPlayback);
     let rafId = 0;
     let gestureState: "idle" | "pressed" | "dragging" = "idle";
@@ -237,7 +238,7 @@ export function createSeekBar(
         if (wasPlayingBeforeScrub) audio.pause();
         audio.currentTime = downSeconds;
         setProgress(downProgress);
-        loopRegion.clearRegion();
+        if (rangeSelection) loopRegion.clearRegion();
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -247,7 +248,7 @@ export function createSeekBar(
             gestureState = "dragging";
         }
         if (gestureState === "dragging") {
-            if (loopSelection) {
+            if (rangeSelection) {
                 loopRegion.setPreviewSeconds(
                     downSeconds,
                     visibleProgressToSeconds(pointerToProgress(e)),
@@ -271,7 +272,7 @@ export function createSeekBar(
         const { duration } = audio;
         if (!Number.isFinite(duration) || duration <= 0) return;
         if (wasDragging) {
-            if (loopSelection) {
+            if (rangeSelection) {
                 const endSeconds = visibleProgressToSeconds(pointerToProgress(e));
                 const p1 = downSeconds / duration;
                 const p2 = endSeconds / duration;

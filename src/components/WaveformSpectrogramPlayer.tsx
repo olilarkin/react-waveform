@@ -107,6 +107,8 @@ export type WaveformSpectrogramPlayerHandle = {
 export type WaveformSpectrogramPlayerProps = {
     source?: AudioSourceInput | null;
     metadata?: AudioSourceMetadata;
+    rangeSelection?: boolean;
+    loopPlayback?: boolean;
     loopSelection?: boolean;
     defaultViewMode?: WaveformSpectrogramViewMode;
     autoPlay?: boolean;
@@ -136,7 +138,9 @@ export const WaveformSpectrogramPlayer = forwardRef<
     {
         source,
         metadata,
-        loopSelection = true,
+        rangeSelection,
+        loopPlayback,
+        loopSelection,
         defaultViewMode = "both",
         autoPlay = false,
         analysisCache = true,
@@ -180,6 +184,8 @@ export const WaveformSpectrogramPlayer = forwardRef<
     const [internalLocators, setInternalLocators] = useState<WaveformLocators>(defaultLocators);
     const activeLocators = locators === undefined ? internalLocators : locators;
     const locatorOptions = normalizeLocatorOptions(locatorControls);
+    const effectiveRangeSelection = rangeSelection ?? loopSelection ?? false;
+    const effectiveLoopPlayback = loopPlayback ?? loopSelection ?? false;
 
     const commitLocators = (nextLocators: WaveformLocators) => {
         if (locators === undefined) setInternalLocators(nextLocators);
@@ -339,7 +345,8 @@ export const WaveformSpectrogramPlayer = forwardRef<
                         },
                     },
                     {
-                        loopSelection,
+                        rangeSelection: effectiveRangeSelection,
+                        loopPlayback: effectiveLoopPlayback,
                         followPlayback,
                         analysisCache: {
                             config: normalizeAnalysisCacheOptions(analysisCache),
@@ -400,7 +407,8 @@ export const WaveformSpectrogramPlayer = forwardRef<
     }, [
         source,
         metadata,
-        loopSelection,
+        effectiveRangeSelection,
+        effectiveLoopPlayback,
         autoPlay,
         analysisCache,
         followPlayback,

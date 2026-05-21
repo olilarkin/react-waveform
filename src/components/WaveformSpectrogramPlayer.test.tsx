@@ -115,7 +115,8 @@ test("loads source and exposes imperative controls", async () => {
 
     await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
     expect(latestOptions).toMatchObject({
-        loopSelection: true,
+        rangeSelection: false,
+        loopPlayback: false,
         analysisCache: {
             config: {
                 enabled: true,
@@ -150,6 +151,22 @@ test("loads source and exposes imperative controls", async () => {
     expect(mockAudio.currentTime).toBe(3);
     expect(setRegion).toHaveBeenCalledWith(1, 2);
     expect(clearRegion).toHaveBeenCalled();
+});
+
+test("passes independent range selection and loop playback options", async () => {
+    render(
+        <WaveformSpectrogramPlayer
+            source={new Blob(["data"], { type: "audio/wav" })}
+            rangeSelection
+            loopPlayback
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    expect(latestOptions).toMatchObject({
+        rangeSelection: true,
+        loopPlayback: true,
+    });
 });
 
 test("toggles playback with the space bar", async () => {

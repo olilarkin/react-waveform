@@ -43,7 +43,8 @@ export function AudioInspector() {
         ref={player}
         source={file}
         metadata={{ name: file?.name }}
-        loopSelection
+        rangeSelection
+        loopPlayback
         followPlayback={{ enabled: true, edgeFraction: 0.18 }}
         locatorControls
         defaultLocators={{ leftSeconds: 4, rightSeconds: 12 }}
@@ -73,7 +74,9 @@ export function AudioInspector() {
 
 - `source?: File | Blob | string | URL | null`
 - `metadata?: { name?: string; sizeBytes?: number; mimeType?: string }`
-- `loopSelection?: boolean` defaults to `true`
+- `rangeSelection?: boolean` defaults to `false`
+- `loopPlayback?: boolean` defaults to `false`
+- `loopSelection?: boolean` legacy alias for enabling both range selection and loop playback
 - `defaultViewMode?: "waveform" | "spectrum" | "both"` defaults to `"both"`
 - `autoPlay?: boolean` defaults to `false`
 - `followPlayback?: boolean | { enabled?: boolean; edgeFraction?: number }` defaults to `false`
@@ -94,6 +97,8 @@ export function AudioInspector() {
 The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `setLocators(left,right)`, `clearLocators()`, `goToLeftLocator()`, `goToRightLocator()`, `setLoopRegion(start,end)`, and `clearLoopRegion()`.
 
 `followPlayback` is opt-in. When enabled and the user is zoomed in, playback shifts the visible viewport once the playhead leaves the configured edge margin. `edgeFraction` defaults to `0.18` and is clamped to a practical range.
+
+`rangeSelection` controls drag-to-select range gestures. `loopPlayback` controls whether playback loops the selected/programmatic range. They are independent so hosts can use selection as an analysis range without changing transport behavior.
 
 ## Locators
 

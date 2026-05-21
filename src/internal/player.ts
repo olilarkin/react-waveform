@@ -52,6 +52,8 @@ export type PlayerObserver = {
 };
 
 export type PlayerOptions = {
+    rangeSelection?: boolean;
+    loopPlayback?: boolean;
     loopSelection?: boolean;
     followPlayback?: boolean | PlayheadFollowOptions;
     analysisCache?: {
@@ -77,7 +79,7 @@ export async function createPlayer(
     options: PlayerOptions = {},
 ): Promise<Player> {
     const audio = createWebAudioPlayer(source);
-    audio.loop = options.loopSelection !== false;
+    audio.loop = options.loopPlayback ?? options.loopSelection ?? false;
 
     const regionEl = requireChild(seekBarEl, "#loop-region");
     const regionStatsEl = requireChild(seekBarEl, "#loop-region-stats");
@@ -117,6 +119,7 @@ export async function createPlayer(
         loopRegion,
         timeDisplay.update,
         {
+            rangeSelection: options.rangeSelection,
             loopSelection: options.loopSelection,
             followPlayback: options.followPlayback,
         },
