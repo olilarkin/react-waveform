@@ -64,6 +64,7 @@ export async function createWaveform(
             durationSeconds,
             durationExact,
             theme: getTheme(),
+            sampleLineColor: sampleLineColorForElement(seekBarEl),
         },
         [offscreen],
     );
@@ -129,9 +130,33 @@ export async function createWaveform(
     };
     worker.addEventListener("message", onWorkerMessage);
 
-    const unsubscribeTheme = subscribeTheme((t) =>
-        worker.postMessage({ type: "theme", theme: t }),
-    );
+    const unsubscribeTheme = subscribeTheme((t) => {
+        worker.postMessage({
+            type: "theme",
+            theme: t,
+        });
+        postWaveformStyle();
+    });
+
+    const postWaveformStyle = () => {
+        worker.postMessage({
+            type: "waveform-style",
+            sampleLineColor: sampleLineColorForElement(seekBarEl),
+        });
+    };
+
+    const root = seekBarEl.closest<HTMLElement>(".wr-player") ?? seekBarEl;
+    const styleObserver = new MutationObserver(postWaveformStyle);
+    styleObserver.observe(root, {
+        attributes: true,
+        attributeFilter: ["class", "style"],
+    });
+    if (root !== seekBarEl) {
+        styleObserver.observe(seekBarEl, {
+            attributes: true,
+            attributeFilter: ["class", "style"],
+        });
+    }
 
     let pendingResizeRaf = 0;
     const ro = new ResizeObserver(() => {
@@ -145,6 +170,7 @@ export async function createWaveform(
                 cssHeight: r.height,
                 dpr: window.devicePixelRatio,
             });
+            postWaveformStyle();
         });
     });
     ro.observe(canvas);
@@ -158,6 +184,7 @@ export async function createWaveform(
             cssHeight: r.height,
             dpr: window.devicePixelRatio,
         });
+        postWaveformStyle();
         watchDpr();
     };
     const watchDpr = () => {
@@ -181,10 +208,46 @@ export async function createWaveform(
                 pendingResizeRaf = 0;
             }
             dprMql?.removeEventListener("change", onDprChange);
+            styleObserver.disconnect();
             unsubscribeTheme();
             unsubscribeBus();
             worker.removeEventListener("message", onWorkerMessage);
             worker.terminate();
         },
     };
+}
+
+function sampleLineColorForElement(element: HTMLElement): string {
+    const background = getComputedStyle(element).backgroundColor;
+    const rgb = parseRgb(background);
+    if (!rgb) return "#111111";
+    const luminance = relativeLuminance(rgb.r, rgb.g, rgb.b);
+    return luminance < 0.45 ? "#ffffff" : "#111111";
+}
+
+function parseRgb(color: string): { r: number; g: number; b: number } | null {
+    const match = color.match(/rgba?\(([^)]+)\)/);
+    if (!match) return null;
+    const parts = match[1].split(",").map((part) => Number.parseFloat(part.trim()));
+    if (parts.length < 3 || parts.some((part) => !Number.isFinite(part))) return null;
+    return {
+        r: clampByte(parts[0]),
+        g: clampByte(parts[1]),
+        b: clampByte(parts[2]),
+    };
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+    return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
+}
+
+function srgbToLinear(value: number): number {
+    const channel = value / 255;
+    return channel <= 0.03928
+        ? channel / 12.92
+        : ((channel + 0.055) / 1.055) ** 2.4;
+}
+
+function clampByte(value: number): number {
+    return Math.max(0, Math.min(255, value));
 }

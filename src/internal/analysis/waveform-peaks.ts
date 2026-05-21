@@ -17,6 +17,7 @@ const BASE_SAMPLES_PER_BUCKET = 32;
 const REDRAW_INTERVAL_MS = 100;
 const LINE_RENDER_SAMPLES_PER_PIXEL = 48;
 const SAMPLE_DOT_MIN_SPACING_PX = 7;
+const SAMPLE_CURVE_LINE_WIDTH = 1.5;
 const MAX_SAMPLE_POINTS = 120000;
 
 export class WaveformPeaksAnalyzer implements Analyzer {
@@ -37,6 +38,7 @@ export class WaveformPeaksAnalyzer implements Analyzer {
     private viewportInteraction: ViewportInteraction = "settled";
     private lastRedrawAt = 0;
     private palette: WaveformPalette = waveformPalette("light");
+    private sampleLineColor = "#111111";
 
     constructor(private bandEnergy?: WaveformBandEnergyAnalyzer) {}
 
@@ -44,6 +46,12 @@ export class WaveformPeaksAnalyzer implements Analyzer {
         const next = waveformPalette(theme);
         if (next === this.palette) return;
         this.palette = next;
+        this.redraw();
+    }
+
+    setSampleLineColor(color: string): void {
+        if (color === this.sampleLineColor) return;
+        this.sampleLineColor = color;
         this.redraw();
     }
 
@@ -250,31 +258,27 @@ export class WaveformPeaksAnalyzer implements Analyzer {
     ): void {
         const channel = this.sampleChannels[0];
         if (!channel || channel.length === 0) return;
-        ctx.strokeStyle = this.palette.fallback;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        let first = true;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
         const widthPx = Math.max(1, Math.ceil(this.cssWidth));
+        const points: Array<{ x: number; y: number }> = [];
         for (let xi = 0; xi <= widthPx; xi++) {
             const samplePos = Math.max(
                 startSample,
                 Math.min(endSample - 1, startSample + (xi / widthPx) * span),
             );
-            const v = interpolatedSample(channel, samplePos);
+            const v = cubicInterpolatedSample(channel, samplePos);
             const x = (xi / widthPx) * this.cssWidth;
             const y = cy - v * halfH;
-            if (first) {
-                ctx.moveTo(x, y);
-                first = false;
-            } else {
-                ctx.lineTo(x, y);
-            }
+            points.push({ x, y });
         }
-        ctx.stroke();
+        ctx.strokeStyle = this.sampleLineColor;
+        ctx.lineWidth = SAMPLE_CURVE_LINE_WIDTH;
+        drawSmoothedPath(ctx, points);
 
         const sampleSpacing = this.cssWidth / Math.max(1, span);
         if (sampleSpacing < SAMPLE_DOT_MIN_SPACING_PX) return;
-        ctx.fillStyle = this.palette.fallback;
+        ctx.fillStyle = this.sampleLineColor;
         for (let sample = startSample; sample < endSample; sample++) {
             const v = channel[sample] ?? 0;
             const x = ((sample - startSample) / span) * this.cssWidth;
@@ -341,10 +345,50 @@ export class WaveformPeaksAnalyzer implements Analyzer {
     }
 }
 
-function interpolatedSample(channel: Float32Array, samplePos: number): number {
+function cubicInterpolatedSample(channel: Float32Array, samplePos: number): number {
     if (channel.length === 0) return 0;
-    const i0 = Math.max(0, Math.min(channel.length - 1, Math.floor(samplePos)));
-    const i1 = Math.max(0, Math.min(channel.length - 1, i0 + 1));
-    const f = samplePos - i0;
-    return channel[i0] + (channel[i1] - channel[i0]) * f;
+    const i1 = Math.max(0, Math.min(channel.length - 1, Math.floor(samplePos)));
+    const i0 = Math.max(0, i1 - 1);
+    const i2 = Math.max(0, Math.min(channel.length - 1, i1 + 1));
+    const i3 = Math.max(0, Math.min(channel.length - 1, i1 + 2));
+    const t = samplePos - i1;
+    const p0 = channel[i0] ?? 0;
+    const p1 = channel[i1] ?? 0;
+    const p2 = channel[i2] ?? 0;
+    const p3 = channel[i3] ?? 0;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return 0.5 * (
+        2 * p1 +
+        (-p0 + p2) * t +
+        (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+        (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+    );
+}
+
+function drawSmoothedPath(
+    ctx: OffscreenCanvasRenderingContext2D,
+    points: Array<{ x: number; y: number }>,
+): void {
+    if (points.length === 0) return;
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    if (points.length === 1) {
+        ctx.lineTo(points[0].x + 0.01, points[0].y);
+        ctx.stroke();
+        return;
+    }
+    for (let i = 1; i < points.length - 1; i++) {
+        const current = points[i];
+        const next = points[i + 1];
+        ctx.quadraticCurveTo(
+            current.x,
+            current.y,
+            (current.x + next.x) / 2,
+            (current.y + next.y) / 2,
+        );
+    }
+    const last = points[points.length - 1];
+    ctx.lineTo(last.x, last.y);
+    ctx.stroke();
 }

@@ -1,33 +1,195 @@
-import { StrictMode, useState } from "react";
-import { createRoot } from "react-dom/client";
-import { WaveformSpectrogramPlayer } from "../../../src";
+import { StrictMode, useCallback, useMemo, useRef, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import {
+    WaveformSpectrogramPlayer,
+    type WaveformAppearanceOptions,
+    type WaveformLocators,
+    type WaveformMarkerLayer,
+    type WaveformRangeSelection,
+    type WaveformSpectrogramMetrics,
+    type WaveformSpectrogramPlayerHandle,
+    type WaveformSpectrogramReadyInfo,
+} from "../../../src";
 import "../../../src/styles/player.css";
 import "./style.css";
 
+import demoAudioUrl from "../../../src/internal/metadata/__fixtures__/mp3-cbr128-stereo-44100.mp3?url";
+
+type AppearancePreset = "default" | "studio" | "contrast";
+
+const APPEARANCES: Record<AppearancePreset, WaveformAppearanceOptions | undefined> = {
+    default: undefined,
+    studio: {
+        accentColor: "#e6007e",
+        textColor: "#101114",
+        mutedTextColor: "#5b616e",
+        faintTextColor: "#9aa1ae",
+        borderColor: "#d7dbe3",
+        backgroundColor: "#f0f2f5",
+        playheadColor: "#e6007e",
+        rangeFillColor: "rgba(230, 0, 126, 0.16)",
+        rangeHandleColor: "#e6007e",
+        spectrogramBackgroundColor: "#101114",
+    },
+    contrast: {
+        accentColor: "#007a78",
+        textColor: "#f5f7fa",
+        mutedTextColor: "#b7c0cc",
+        faintTextColor: "#66717f",
+        borderColor: "#4b5563",
+        backgroundColor: "#1f2933",
+        playheadColor: "#50e3c2",
+        rangeFillColor: "rgba(80, 227, 194, 0.22)",
+        rangeHandleColor: "#50e3c2",
+        spectrogramBackgroundColor: "#05070a",
+    },
+};
+const DEFAULT_RANGE = { startSeconds: 0.1, endSeconds: 0.35 };
+const DEFAULT_LOCATORS = { leftSeconds: 0.15, rightSeconds: 0.45 };
+
 function Demo() {
+    const player = useRef<WaveformSpectrogramPlayerHandle>(null);
     const [file, setFile] = useState<File | null>(null);
     const [url, setUrl] = useState("");
-    const [source, setSource] = useState<File | string | null>(null);
+    const [source, setSource] = useState<File | string | null>(demoAudioUrl);
+    const [sourceLabel, setSourceLabel] = useState("Bundled MP3 fixture");
+    const [rangeSelection, setRangeSelection] = useState(true);
+    const [loopPlayback, setLoopPlayback] = useState(true);
+    const [followPlayback, setFollowPlayback] = useState(true);
+    const [snapToMarkers, setSnapToMarkers] = useState(true);
+    const [locatorControls, setLocatorControls] = useState(true);
+    const [analysisCache, setAnalysisCache] = useState(true);
+    const [markersVisible, setMarkersVisible] = useState(true);
+    const [appearance, setAppearance] = useState<AppearancePreset>("studio");
+    const [ready, setReady] = useState<WaveformSpectrogramReadyInfo | null>(null);
+    const [range, setRange] = useState<WaveformRangeSelection>(DEFAULT_RANGE);
+    const [locators, setLocators] = useState<WaveformLocators>(DEFAULT_LOCATORS);
+    const [position, setPosition] = useState(0);
+    const [playing, setPlaying] = useState(false);
+    const [metrics, setMetrics] = useState<WaveformSpectrogramMetrics | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    const duration = ready?.duration ?? 0;
+    const markerLayers = useMemo(
+        () => makeMarkerLayers(duration, markersVisible),
+        [duration, markersVisible],
+    );
+    const metadata = useMemo(
+        () => ({
+            name: sourceLabel,
+            sizeBytes: file?.size,
+            mimeType: file?.type,
+        }),
+        [file?.size, file?.type, sourceLabel],
+    );
+    const followPlaybackOptions = useMemo(
+        () => (followPlayback ? { enabled: true, edgeFraction: 0.18, resumeDelayMs: 250 } : false),
+        [followPlayback],
+    );
+    const markerSnapOptions = useMemo(
+        () => (snapToMarkers ? { enabled: true, radiusPx: 14 } : false),
+        [snapToMarkers],
+    );
+    const locatorOptions = useMemo(
+        () => (locatorControls ? { enabled: true, color: "#f97316", showLabels: true } : false),
+        [locatorControls],
+    );
+    const handleReady = useCallback((info: WaveformSpectrogramReadyInfo) => {
+        setReady(info);
+        setError(null);
+    }, []);
+    const handlePositionChange = useCallback((nextPosition: { seconds: number }) => {
+        setPosition(nextPosition.seconds);
+    }, []);
+    const handleError = useCallback((nextError: { message: string }) => {
+        setError(nextError.message);
+    }, []);
+
+    const loadFile = (nextFile: File | null) => {
+        setFile(nextFile);
+        setReady(null);
+        setMetrics(null);
+        setError(null);
+        setRange(null);
+        setLocators(null);
+        if (nextFile) {
+            setSource(nextFile);
+            setSourceLabel(nextFile.name);
+        }
+    };
+
+    const loadUrl = () => {
+        const nextUrl = url.trim();
+        setReady(null);
+        setMetrics(null);
+        setError(null);
+        setRange(null);
+        setLocators(null);
+        if (nextUrl) {
+            setSource(nextUrl);
+            setSourceLabel(nextUrl);
+        } else if (file) {
+            setSource(file);
+            setSourceLabel(file.name);
+        }
+    };
+
+    const loadBundledDemo = () => {
+        setReady(null);
+        setMetrics(null);
+        setError(null);
+        setRange(null);
+        setLocators(null);
+        setSource(demoAudioUrl);
+        setSourceLabel("Bundled MP3 fixture");
+    };
+
+    const setDemoRange = () => {
+        if (!duration) return;
+        const start = duration * 0.25;
+        const end = duration * 0.55;
+        player.current?.setRange(start, end);
+    };
+
+    const setCenteredRange = () => {
+        if (!duration) return;
+        player.current?.setRangeCenterSpan(duration * 0.5, Math.min(8, duration * 0.35));
+    };
+
+    const setDemoLocators = () => {
+        if (!duration) return;
+        const left = duration * 0.18;
+        const right = duration * 0.82;
+        player.current?.setLocators(left, right);
+    };
 
     return (
         <main>
-            <section className="toolbar">
-                <label>
+            <header className="demo-header">
+                <div>
+                    <h1>WaveformReact Demo</h1>
+                    <p>{sourceLabel}</p>
+                </div>
+                <div className="status-pills" aria-label="Player status">
+                    <span>{playing ? "Playing" : "Idle"}</span>
+                    <span>{ready ? `${formatTime(ready.duration)} loaded` : "No decoded file"}</span>
+                    <span>{error ? "Error" : "Ready"}</span>
+                </div>
+            </header>
+
+            <section className="panel source-panel" aria-label="Audio source">
+                <label className="file-picker">
                     <span>Audio file</span>
                     <input
                         type="file"
                         accept="audio/*"
-                        onChange={(event) => {
-                            const next = event.currentTarget.files?.[0] ?? null;
-                            setFile(next);
-                            setSource(next);
-                        }}
+                        onChange={(event) => loadFile(event.currentTarget.files?.[0] ?? null)}
                     />
                 </label>
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();
-                        setSource(url.trim() || file);
+                        loadUrl();
                     }}
                 >
                     <label>
@@ -40,17 +202,228 @@ function Demo() {
                     </label>
                     <button type="submit">Load URL</button>
                 </form>
+                <button type="button" onClick={loadBundledDemo}>
+                    Load bundled demo
+                </button>
             </section>
+
+            <section className="control-grid" aria-label="Demo controls">
+                <fieldset className="panel">
+                    <legend>Behavior</legend>
+                    <Toggle label="Range selection" checked={rangeSelection} onChange={setRangeSelection} />
+                    <Toggle label="Loop range" checked={loopPlayback} onChange={setLoopPlayback} />
+                    <Toggle label="Follow playhead" checked={followPlayback} onChange={setFollowPlayback} />
+                    <Toggle label="Snap to markers" checked={snapToMarkers} onChange={setSnapToMarkers} />
+                    <Toggle label="Analysis cache" checked={analysisCache} onChange={setAnalysisCache} />
+                </fieldset>
+
+                <fieldset className="panel">
+                    <legend>Overlays</legend>
+                    <Toggle label="Marker layers" checked={markersVisible} onChange={setMarkersVisible} />
+                    <Toggle label="Locators" checked={locatorControls} onChange={setLocatorControls} />
+                    <div className="button-row">
+                        <button type="button" onClick={setDemoLocators} disabled={!duration}>
+                            Set locators
+                        </button>
+                        <button type="button" onClick={() => player.current?.clearLocators()} disabled={!duration}>
+                            Clear
+                        </button>
+                    </div>
+                    <div className="button-row">
+                        <button type="button" onClick={() => player.current?.goToLeftLocator()} disabled={!locators}>
+                            Go L
+                        </button>
+                        <button type="button" onClick={() => player.current?.goToRightLocator()} disabled={!locators}>
+                            Go R
+                        </button>
+                    </div>
+                </fieldset>
+
+                <fieldset className="panel">
+                    <legend>Imperative API</legend>
+                    <div className="button-row">
+                        <button type="button" onClick={() => void player.current?.play()} disabled={!duration}>
+                            Play
+                        </button>
+                        <button type="button" onClick={() => player.current?.pause()} disabled={!duration}>
+                            Pause
+                        </button>
+                        <button type="button" onClick={() => player.current?.seek(0)} disabled={!duration}>
+                            Start
+                        </button>
+                    </div>
+                    <div className="button-row">
+                        <button type="button" onClick={() => player.current?.zoomIn()} disabled={!duration}>
+                            Zoom in
+                        </button>
+                        <button type="button" onClick={() => player.current?.zoomOut()} disabled={!duration}>
+                            Zoom out
+                        </button>
+                        <button type="button" onClick={() => player.current?.resetZoom()} disabled={!duration}>
+                            Reset
+                        </button>
+                    </div>
+                    <div className="button-row">
+                        <button type="button" onClick={setDemoRange} disabled={!duration}>
+                            Set range
+                        </button>
+                        <button type="button" onClick={setCenteredRange} disabled={!duration}>
+                            Center span
+                        </button>
+                        <button type="button" onClick={() => player.current?.clearRange()} disabled={!duration}>
+                            Clear
+                        </button>
+                    </div>
+                </fieldset>
+
+                <fieldset className="panel">
+                    <legend>Appearance</legend>
+                    <div className="segmented">
+                        {(["default", "studio", "contrast"] as const).map((preset) => (
+                            <button
+                                key={preset}
+                                type="button"
+                                aria-pressed={appearance === preset}
+                                onClick={() => setAppearance(preset)}
+                            >
+                                {preset}
+                            </button>
+                        ))}
+                    </div>
+                </fieldset>
+            </section>
+
             <WaveformSpectrogramPlayer
+                ref={player}
                 source={source}
-                metadata={{ name: file?.name }}
-                onError={(error) => console.error(error)}
+                metadata={metadata}
+                rangeSelection={rangeSelection}
+                loopPlayback={loopPlayback}
+                followPlayback={followPlaybackOptions}
+                snapToMarkers={markerSnapOptions}
+                markerLayers={markerLayers}
+                locatorControls={locatorOptions}
+                defaultRange={DEFAULT_RANGE}
+                defaultLocators={DEFAULT_LOCATORS}
+                analysisCache={analysisCache}
+                appearance={APPEARANCES[appearance]}
+                onReady={handleReady}
+                onPlaybackChange={setPlaying}
+                onPositionChange={handlePositionChange}
+                onRangeChange={setRange}
+                onLocatorsChange={setLocators}
+                onMetricsChange={setMetrics}
+                onError={handleError}
             />
+
+            <section className="event-grid" aria-label="Player events">
+                <Output label="Position" value={formatTime(position)} />
+                <Output label="Range" value={formatRange(range)} />
+                <Output label="Locators" value={formatLocators(locators)} />
+                <Output label="Peak" value={formatDb(metrics?.samplePeak)} />
+                <Output label="RMS" value={formatDb(metrics?.rms)} />
+                <Output label="LUFS" value={formatNumber(metrics?.integrated, " LUFS")} />
+                <Output label="Channels" value={formatNumber(ready?.channels)} />
+                <Output label="Sample rate" value={ready?.sampleRate ? `${ready.sampleRate} Hz` : "-"} />
+            </section>
+
+            {error ? <div className="error-banner">{error}</div> : null}
         </main>
     );
 }
 
-createRoot(document.getElementById("root")!).render(
+function Toggle({
+    label,
+    checked,
+    onChange,
+}: {
+    label: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}) {
+    return (
+        <label className="toggle">
+            <input
+                type="checkbox"
+                checked={checked}
+                onChange={(event) => onChange(event.currentTarget.checked)}
+            />
+            <span>{label}</span>
+        </label>
+    );
+}
+
+function Output({ label, value }: { label: string; value: string }) {
+    return (
+        <div className="output">
+            <span>{label}</span>
+            <strong>{value}</strong>
+        </div>
+    );
+}
+
+function makeMarkerLayers(duration: number, visible: boolean): WaveformMarkerLayer[] {
+    const fallbackDuration = duration > 0 ? duration : 4;
+    return [
+        {
+            id: "beats",
+            color: "#009ddc",
+            lane: "primary",
+            visible,
+            markers: Array.from({ length: 8 }, (_, index) => ({
+                id: `beat-${index + 1}`,
+                seconds: Math.min(fallbackDuration, 0.5 + index * 0.5),
+                label: String(index + 1),
+            })),
+        },
+        {
+            id: "sections",
+            color: "#f97316",
+            lane: "secondary",
+            visible,
+            opacity: 0.9,
+            markers: [
+                { id: "intro", normalized: 0.12, label: "Intro" },
+                { id: "hit", normalized: 0.5, label: "Hit", color: "#e6007e", lane: "tertiary" },
+                { id: "tail", normalized: 0.82, label: "Tail" },
+            ],
+        },
+    ];
+}
+
+function formatTime(seconds: number | undefined): string {
+    if (typeof seconds !== "number" || !Number.isFinite(seconds)) return "-";
+    const minutes = Math.floor(seconds / 60);
+    const wholeSeconds = Math.floor(seconds % 60);
+    const millis = Math.floor((seconds % 1) * 1000);
+    return `${minutes}:${String(wholeSeconds).padStart(2, "0")}.${String(millis).padStart(3, "0")}`;
+}
+
+function formatRange(range: WaveformRangeSelection): string {
+    if (!range) return "-";
+    return `${formatTime(range.startSeconds)} - ${formatTime(range.endSeconds)}`;
+}
+
+function formatLocators(locators: WaveformLocators): string {
+    if (!locators) return "-";
+    return `${formatTime(locators.leftSeconds)} / ${formatTime(locators.rightSeconds)}`;
+}
+
+function formatDb(value: number | undefined): string {
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return "-";
+    return `${(20 * Math.log10(value)).toFixed(1)} dB`;
+}
+
+function formatNumber(value: number | undefined, suffix = ""): string {
+    if (typeof value !== "number" || !Number.isFinite(value)) return "-";
+    return `${value.toFixed(1)}${suffix}`;
+}
+
+const rootElement = document.getElementById("root") as HTMLElement & { __waveformDemoRoot?: Root };
+const root = rootElement.__waveformDemoRoot ?? createRoot(rootElement);
+rootElement.__waveformDemoRoot = root;
+
+root.render(
     <StrictMode>
         <Demo />
     </StrictMode>,

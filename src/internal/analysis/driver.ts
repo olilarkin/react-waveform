@@ -31,6 +31,7 @@ export type InitMsg = {
     durationSeconds: number | null;
     durationExact: boolean;
     theme: "light" | "dark";
+    sampleLineColor?: string;
 };
 
 export type ChunkMsg = {
@@ -40,6 +41,10 @@ export type ChunkMsg = {
 };
 
 export type ThemeMsg = { type: "theme"; theme: "light" | "dark" };
+export type WaveformStyleMsg = {
+    type: "waveform-style";
+    sampleLineColor: string;
+};
 export type ViewportInteraction = "live" | "settled";
 export type ViewportMsg = {
     type: "viewport";
@@ -84,6 +89,7 @@ export type AnalysisInMsg =
     | SpectrogramResizeMsg
     | QueryAtMsg
     | ThemeMsg
+    | WaveformStyleMsg
     | ViewportMsg
     | HydrateWaveformMsg;
 
@@ -189,6 +195,7 @@ export function createAnalysisDriver(opts: {
                 initialDuration = msg.durationSeconds;
                 initialDurationExact = msg.durationExact;
                 waveform.setTheme(msg.theme);
+                if (msg.sampleLineColor) waveform.setSampleLineColor(msg.sampleLineColor);
                 waveform.setCanvas(
                     msg.canvas,
                     msg.cssWidth,
@@ -242,6 +249,9 @@ export function createAnalysisDriver(opts: {
                 break;
             case "theme":
                 waveform.setTheme(msg.theme);
+                break;
+            case "waveform-style":
+                waveform.setSampleLineColor(msg.sampleLineColor);
                 break;
             case "viewport":
                 waveform.setViewport(msg.viewport, msg.interaction ?? "settled");
