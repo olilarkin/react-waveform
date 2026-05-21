@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createSeekBar, gestureKind } from "./seek-bar";
+import { createSeekBar, followViewportForSample, gestureKind } from "./seek-bar";
 import type { LoopRegion } from "./loop-region";
 import type { WebAudioPlayer } from "./web-audio-player";
 
@@ -13,6 +13,48 @@ describe("gestureKind", () => {
         expect(gestureKind(100, 104, 4)).toBe("drag");
         expect(gestureKind(100, 96, 4)).toBe("drag");
         expect(gestureKind(100, 200, 4)).toBe("drag");
+    });
+});
+
+describe("followViewportForSample", () => {
+    it("keeps the viewport stable while the playhead stays inside the margins", () => {
+        const viewport = {
+            startSample: 100,
+            endSample: 500,
+            sampleRate: 100,
+            totalSamples: 1000,
+        };
+
+        expect(followViewportForSample(viewport, 250)).toBe(viewport);
+    });
+
+    it("shifts a zoomed viewport when the playhead exits the edge margin", () => {
+        const viewport = {
+            startSample: 100,
+            endSample: 500,
+            sampleRate: 100,
+            totalSamples: 1000,
+        };
+
+        expect(followViewportForSample(viewport, 470, 0.2)).toMatchObject({
+            startSample: 150,
+            endSample: 550,
+        });
+        expect(followViewportForSample(viewport, 120, 0.2)).toMatchObject({
+            startSample: 40,
+            endSample: 440,
+        });
+    });
+
+    it("does not shift the full-file viewport", () => {
+        const viewport = {
+            startSample: 0,
+            endSample: 1000,
+            sampleRate: 100,
+            totalSamples: 1000,
+        };
+
+        expect(followViewportForSample(viewport, 990)).toBe(viewport);
     });
 });
 

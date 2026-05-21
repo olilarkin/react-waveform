@@ -76,6 +76,11 @@ export type WaveformMarkerLayer = {
     opacity?: number;
 };
 
+export type WaveformPlayheadFollowOptions = {
+    enabled?: boolean;
+    edgeFraction?: number;
+};
+
 export type WaveformSpectrogramPlayerHandle = {
     play(): Promise<void>;
     pause(): void;
@@ -91,6 +96,7 @@ export type WaveformSpectrogramPlayerProps = {
     defaultViewMode?: WaveformSpectrogramViewMode;
     autoPlay?: boolean;
     analysisCache?: AnalysisCacheOptions;
+    followPlayback?: boolean | WaveformPlayheadFollowOptions;
     markerLayers?: WaveformMarkerLayer[];
     className?: string;
     style?: CSSProperties;
@@ -115,6 +121,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         defaultViewMode = "both",
         autoPlay = false,
         analysisCache = true,
+        followPlayback = false,
         markerLayers = [],
         className,
         style,
@@ -286,6 +293,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
                     },
                     {
                         loopSelection,
+                        followPlayback,
                         analysisCache: {
                             config: normalizeAnalysisCacheOptions(analysisCache),
                             keyInput: {
@@ -348,6 +356,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         loopSelection,
         autoPlay,
         analysisCache,
+        followPlayback,
         onReady,
         onPlaybackChange,
         onPositionChange,

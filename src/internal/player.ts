@@ -3,7 +3,12 @@ import type { AnalysisWorker } from "./analysis-worker-factory";
 import { type AudioFormat } from "./audio-formats";
 import { createLoopRegion, type LoopRegion, type RegionObserver } from "./loop-region";
 import { createMetrics, type LiveMetrics, type Metrics } from "./metrics";
-import { createSeekBar, type SeekBar, type ViewportInteraction } from "./seek-bar";
+import {
+    createSeekBar,
+    type PlayheadFollowOptions,
+    type SeekBar,
+    type ViewportInteraction,
+} from "./seek-bar";
 import { createSpectrogram, type Spectrogram } from "./spectrogram";
 import { createTimeDisplay, type TimeDisplay } from "./time-display";
 import { createWaveform, type Waveform } from "./waveform";
@@ -48,6 +53,7 @@ export type PlayerObserver = {
 
 export type PlayerOptions = {
     loopSelection?: boolean;
+    followPlayback?: boolean | PlayheadFollowOptions;
     analysisCache?: {
         config: AnalysisCacheConfig;
         keyInput: AnalysisCacheKeyInput;
@@ -110,7 +116,10 @@ export async function createPlayer(
         seekBarEl,
         loopRegion,
         timeDisplay.update,
-        { loopSelection: options.loopSelection },
+        {
+            loopSelection: options.loopSelection,
+            followPlayback: options.followPlayback,
+        },
         (viewport, interaction) => {
             waveform.setViewport(viewport, interaction);
             observer?.onViewport?.(viewport, interaction);

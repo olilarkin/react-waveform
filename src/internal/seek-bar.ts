@@ -1,12 +1,14 @@
 import { type LoopRegion, normalizeRegion } from "./loop-region";
 import type { WebAudioPlayer } from "./web-audio-player";
 import {
+    clampViewport,
     fullViewport,
     isFullViewport,
     sampleToSeconds,
     sampleToVisibleProgress,
     secondsToSample,
     visibleProgressToSample,
+    viewportSpan,
     zoomViewportAtRatio,
     type TimelineViewport,
 } from "./viewport";
@@ -20,8 +22,14 @@ export type SeekBar = {
 
 export type ViewportInteraction = "live" | "settled";
 
+export type PlayheadFollowOptions = {
+    enabled?: boolean;
+    edgeFraction?: number;
+};
+
 const LOOP_DRAG_PX = 4;
 const FULL_VIEW_SNAP_FRACTION = 0.98;
+const DEFAULT_FOLLOW_EDGE_FRACTION = 0.18;
 
 export function gestureKind(
     downX: number,
@@ -31,18 +39,45 @@ export function gestureKind(
     return Math.abs(currentX - downX) >= threshold ? "drag" : "click";
 }
 
+export function followViewportForSample(
+    viewport: TimelineViewport,
+    sample: number,
+    edgeFraction: number = DEFAULT_FOLLOW_EDGE_FRACTION,
+): TimelineViewport {
+    if (isFullViewport(viewport)) return viewport;
+    const span = viewportSpan(viewport);
+    const edge = sanitizeFollowEdgeFraction(edgeFraction);
+    const lowerMargin = viewport.startSample + span * edge;
+    const upperMargin = viewport.endSample - span * edge;
+    if (sample >= lowerMargin && sample <= upperMargin) return viewport;
+    const nextStart =
+        sample < lowerMargin
+            ? sample - span * edge
+            : sample - span * (1 - edge);
+    return clampViewport(
+        nextStart,
+        nextStart + span,
+        viewport.sampleRate,
+        viewport.totalSamples,
+    );
+}
+
 export function createSeekBar(
     audio: WebAudioPlayer,
     seekBarEl: HTMLElement,
     loopRegion: LoopRegion,
     onProgress?: (progress: number) => void,
-    options: { loopSelection?: boolean } = {},
+    options: {
+        loopSelection?: boolean;
+        followPlayback?: boolean | PlayheadFollowOptions;
+    } = {},
     onViewportChange?: (
         viewport: TimelineViewport,
         interaction: ViewportInteraction,
     ) => void,
 ): SeekBar {
     const loopSelection = options.loopSelection !== false;
+    const followPlayback = normalizePlayheadFollowOptions(options.followPlayback);
     let rafId = 0;
     let gestureState: "idle" | "pressed" | "dragging" = "idle";
     let downX = 0;
@@ -136,6 +171,16 @@ export function createSeekBar(
         if (gestureState === "idle") {
             const { currentTime, duration } = audio;
             if (Number.isFinite(duration) && duration > 0) {
+                if (followPlayback.enabled) {
+                    const active = ensureViewport();
+                    if (active) {
+                        const sample = currentTime * active.sampleRate;
+                        publishViewport(
+                            followViewportForSample(active, sample, followPlayback.edgeFraction),
+                            "live",
+                        );
+                    }
+                }
                 setProgress(secondsToVisibleProgress(currentTime));
             }
         }
@@ -316,4 +361,26 @@ export function createSeekBar(
             setProgress(0);
         },
     };
+}
+
+function normalizePlayheadFollowOptions(
+    options: boolean | PlayheadFollowOptions | undefined,
+): Required<PlayheadFollowOptions> {
+    if (options === true) {
+        return { enabled: true, edgeFraction: DEFAULT_FOLLOW_EDGE_FRACTION };
+    }
+    if (typeof options === "object" && options !== null) {
+        return {
+            enabled: options.enabled !== false,
+            edgeFraction: sanitizeFollowEdgeFraction(options.edgeFraction),
+        };
+    }
+    return { enabled: false, edgeFraction: DEFAULT_FOLLOW_EDGE_FRACTION };
+}
+
+function sanitizeFollowEdgeFraction(edgeFraction: number | undefined): number {
+    if (typeof edgeFraction !== "number" || !Number.isFinite(edgeFraction)) {
+        return DEFAULT_FOLLOW_EDGE_FRACTION;
+    }
+    return Math.max(0.05, Math.min(0.45, edgeFraction));
 }

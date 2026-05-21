@@ -44,6 +44,7 @@ export function AudioInspector() {
         source={file}
         metadata={{ name: file?.name }}
         loopSelection
+        followPlayback={{ enabled: true, edgeFraction: 0.18 }}
         markerLayers={[
           {
             id: "beats",
@@ -73,6 +74,7 @@ export function AudioInspector() {
 - `loopSelection?: boolean` defaults to `true`
 - `defaultViewMode?: "waveform" | "spectrum" | "both"` defaults to `"both"`
 - `autoPlay?: boolean` defaults to `false`
+- `followPlayback?: boolean | { enabled?: boolean; edgeFraction?: number }` defaults to `false`
 - `markerLayers?: WaveformMarkerLayer[]` defaults to `[]`
 - `className?: string`
 - `style?: React.CSSProperties`
@@ -84,6 +86,8 @@ export function AudioInspector() {
 - `onError(error)`
 
 The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `setLoopRegion(start,end)`, and `clearLoopRegion()`.
+
+`followPlayback` is opt-in. When enabled and the user is zoomed in, playback shifts the visible viewport once the playhead leaves the configured edge margin. `edgeFraction` defaults to `0.18` and is clamped to a practical range.
 
 ## Marker Layers
 
