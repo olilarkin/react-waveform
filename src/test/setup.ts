@@ -1,0 +1,44 @@
+import { vi } from "vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach } from "vitest";
+import { Blob, File } from "node:buffer";
+
+afterEach(() => {
+    cleanup();
+});
+
+vi.stubGlobal("Blob", Blob);
+vi.stubGlobal("File", File);
+
+if (!("ResizeObserver" in globalThis)) {
+    class TestResizeObserver {
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+    }
+    vi.stubGlobal("ResizeObserver", TestResizeObserver);
+}
+
+if (!("matchMedia" in window)) {
+    Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        value: vi.fn().mockImplementation((query: string) => ({
+            matches: false,
+            media: query,
+            onchange: null,
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+        })),
+    });
+}
+
+if (!HTMLCanvasElement.prototype.transferControlToOffscreen) {
+    Object.defineProperty(HTMLCanvasElement.prototype, "transferControlToOffscreen", {
+        value() {
+            return {};
+        },
+    });
+}

@@ -1,0 +1,54 @@
+{
+  "name": "@olilarkin/waveform-react",
+  "version": "0.1.0",
+  "description": "React audio waveform and synchronized spectrogram player.",
+  "license": "ISC",
+  "author": "Oli Larkin",
+  "type": "module",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./style.css": "./dist/style.css"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "scripts": {
+    "build": "vite build && cp src/styles/player.css dist/style.css && tsc -p tsconfig.lib.json --emitDeclarationOnly --outDir dist",
+    "build:wasm": "scripts/build-wasm.sh",
+    "build:js-dsp": "scripts/build-js-dsp.sh",
+    "build:dsp": "scripts/build-wasm.sh && scripts/build-js-dsp.sh",
+    "typecheck": "tsc -p tsconfig.lib.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "test": "vitest run",
+    "dev": "vite --host 127.0.0.1 examples/basic"
+  },
+  "peerDependencies": {
+    "react": ">=18.2.0 || >=19.0.0",
+    "react-dom": ">=18.2.0 || >=19.0.0"
+  },
+  "dependencies": {
+    "audio-type": "^2.4.1",
+    "mediabunny": "^1.45.2"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^25.6.2",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "jsdom": "^27.3.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.0.11",
+    "vitest": "^3.2.4"
+  }
+}

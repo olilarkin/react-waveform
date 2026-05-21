@@ -1,0 +1,441 @@
+import {
+    default as React,
+    forwardRef,
+    useEffect,
+    useImperativeHandle,
+    useRef,
+    useState,
+    type CSSProperties,
+} from "react";
+import { createPlayer, type Player } from "../internal/player";
+import {
+    loadAudioSource,
+    type AudioSourceInput,
+    type AudioSourceMetadata,
+} from "../internal/source-loader";
+import { formatTime } from "../internal/time-display";
+import type { LiveMetrics } from "../internal/metrics";
+
+export type { AudioSourceInput, AudioSourceMetadata };
+export type { LiveMetrics as WaveformSpectrogramMetrics };
+
+export type WaveformSpectrogramReadyInfo = {
+    duration: number;
+    channels?: number;
+    sampleRate?: number;
+    name?: string;
+    sizeBytes: number;
+    mimeType?: string;
+};
+
+export type WaveformSpectrogramPosition = {
+    seconds: number;
+    samplePeak?: number;
+    rms?: number;
+};
+
+export type WaveformSpectrogramRegion = {
+    startSeconds: number;
+    endSeconds: number;
+} | null;
+
+export type WaveformSpectrogramError = {
+    kind: "unsupported" | "decode-failed" | "playback-unsupported" | "load-failed";
+    message: string;
+};
+
+export type WaveformSpectrogramViewMode = "waveform" | "spectrum" | "both";
+
+export type WaveformSpectrogramPlayerHandle = {
+    play(): Promise<void>;
+    pause(): void;
+    seek(seconds: number): void;
+    setLoopRegion(startSeconds: number, endSeconds: number): void;
+    clearLoopRegion(): void;
+};
+
+export type WaveformSpectrogramPlayerProps = {
+    source?: AudioSourceInput | null;
+    metadata?: AudioSourceMetadata;
+    loopSelection?: boolean;
+    defaultViewMode?: WaveformSpectrogramViewMode;
+    autoPlay?: boolean;
+    className?: string;
+    style?: CSSProperties;
+    onReady?(info: WaveformSpectrogramReadyInfo): void;
+    onPlaybackChange?(playing: boolean): void;
+    onPositionChange?(position: WaveformSpectrogramPosition): void;
+    onRegionChange?(region: WaveformSpectrogramRegion): void;
+    onMetricsChange?(metrics: LiveMetrics): void;
+    onError?(error: WaveformSpectrogramError): void;
+};
+
+type ReadyPartial = Omit<WaveformSpectrogramReadyInfo, "duration">;
+
+export const WaveformSpectrogramPlayer = forwardRef<
+    WaveformSpectrogramPlayerHandle,
+    WaveformSpectrogramPlayerProps
+>(function WaveformSpectrogramPlayer(
+    {
+        source,
+        metadata,
+        loopSelection = true,
+        defaultViewMode = "both",
+        autoPlay = false,
+        className,
+        style,
+        onReady,
+        onPlaybackChange,
+        onPositionChange,
+        onRegionChange,
+        onMetricsChange,
+        onError,
+    },
+    ref,
+) {
+    const rootRef = useRef<HTMLDivElement | null>(null);
+    const buttonRef = useRef<HTMLButtonElement | null>(null);
+    const seekBarRef = useRef<HTMLDivElement | null>(null);
+    const positionRef = useRef<HTMLSpanElement | null>(null);
+    const durationRef = useRef<HTMLSpanElement | null>(null);
+    const spectrogramWrapRef = useRef<HTMLDivElement | null>(null);
+    const playerRef = useRef<Player | null>(null);
+    const readyBaseRef = useRef<ReadyPartial | null>(null);
+    const decoderInfoRef = useRef<{ channels?: number; sampleRate?: number }>({});
+
+    const [loading, setLoading] = useState(false);
+    const [playing, setPlaying] = useState(false);
+    const [position, setPosition] = useState(0);
+    const [duration, setDuration] = useState(0);
+    const [error, setError] = useState<WaveformSpectrogramError | null>(null);
+    const [loadedName, setLoadedName] = useState<string | undefined>(metadata?.name);
+    const [viewMode, setViewMode] = useState<WaveformSpectrogramViewMode>(defaultViewMode);
+    const [analysisReady, setAnalysisReady] = useState(false);
+
+    useImperativeHandle(ref, () => ({
+        play: () => playerRef.current?.audio.play() ?? Promise.resolve(),
+        pause: () => playerRef.current?.audio.pause(),
+        seek: (seconds) => {
+            if (playerRef.current) playerRef.current.audio.currentTime = seconds;
+        },
+        setLoopRegion: (startSeconds, endSeconds) => {
+            playerRef.current?.loopRegion.setRegion(startSeconds, endSeconds);
+        },
+        clearLoopRegion: () => {
+            playerRef.current?.loopRegion.clearRegion();
+        },
+    }), []);
+
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.code !== "Space" && event.key !== " ") return;
+            if (event.metaKey || event.ctrlKey || event.altKey) return;
+            if (isTextEditingTarget(event.target)) return;
+
+            const player = playerRef.current;
+            if (!player) return;
+            event.preventDefault();
+            if (player.audio.paused) {
+                void player.audio.play();
+            } else {
+                player.audio.pause();
+            }
+        };
+
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, []);
+
+    useEffect(() => {
+        if (!source) {
+            destroyPlayer(playerRef);
+            setLoading(false);
+            setPlaying(false);
+            setPosition(0);
+            setDuration(0);
+            setLoadedName(metadata?.name);
+            setError(null);
+            setAnalysisReady(false);
+            return;
+        }
+
+        const button = buttonRef.current;
+        const seekBar = seekBarRef.current;
+        const positionEl = positionRef.current;
+        const durationEl = durationRef.current;
+        const spectrogramWrap = spectrogramWrapRef.current;
+        if (!button || !seekBar || !positionEl || !durationEl || !spectrogramWrap) return;
+
+        const abort = new AbortController();
+        let cancelled = false;
+        destroyPlayer(playerRef);
+        setLoading(true);
+        setPlaying(false);
+        setPosition(0);
+        setDuration(0);
+        setError(null);
+        setAnalysisReady(false);
+        setLoadedName(metadata?.name);
+        readyBaseRef.current = null;
+        decoderInfoRef.current = {};
+
+        void (async () => {
+            try {
+                const loaded = await loadAudioSource(source, metadata, abort.signal);
+                if (cancelled) return;
+                setLoadedName(loaded.name);
+                readyBaseRef.current = {
+                    name: loaded.name,
+                    sizeBytes: loaded.sizeBytes,
+                    mimeType: loaded.mimeType,
+                };
+
+                const player = await createPlayer(
+                    loaded.source,
+                    loaded.store,
+                    loaded.chunkBus,
+                    { request: () => undefined },
+                    loaded.format,
+                    button,
+                    seekBar,
+                    positionEl,
+                    durationEl,
+                    spectrogramWrap,
+                    null,
+                    false,
+                    {
+                        onPlayback: (nextPlaying) => {
+                            setPlaying(nextPlaying);
+                            onPlaybackChange?.(nextPlaying);
+                        },
+                        onPosition: (seconds, samples) => {
+                            setPosition(seconds);
+                            onPositionChange?.({
+                                seconds,
+                                samplePeak: samples?.samplePeak,
+                                rms: samples?.rms,
+                            });
+                        },
+                        onLiveMetrics: (metrics) => {
+                            onMetricsChange?.(metrics);
+                        },
+                        onDecoderInfo: (channels, sampleRate) => {
+                            decoderInfoRef.current = { channels, sampleRate };
+                        },
+                        onRegionPreview: (startSeconds, endSeconds) => {
+                            onRegionChange?.({ startSeconds, endSeconds });
+                        },
+                        onRegion: (startSeconds, endSeconds) => {
+                            onRegionChange?.({ startSeconds, endSeconds });
+                        },
+                        onRegionCleared: () => {
+                            onRegionChange?.(null);
+                        },
+                        onDecodeError: (kind, message) => {
+                            reportError({ kind, message: message ?? defaultErrorMessage(kind) });
+                        },
+                        onAnalysisDone: () => {
+                            setAnalysisReady(true);
+                        },
+                    },
+                    { loopSelection },
+                );
+                if (cancelled) {
+                    player.destroy();
+                    return;
+                }
+                playerRef.current = player;
+
+                const handleReady = () => {
+                    const audioDuration = player.audio.duration;
+                    if (Number.isFinite(audioDuration) && audioDuration > 0) {
+                        setDuration(audioDuration);
+                        const base = readyBaseRef.current;
+                        if (base) {
+                            onReady?.({
+                                ...base,
+                                ...decoderInfoRef.current,
+                                duration: audioDuration,
+                            });
+                        }
+                    }
+                };
+                player.audio.addEventListener("loadedmetadata", handleReady);
+                if (player.audio.readyState >= 1) handleReady();
+
+                setLoading(false);
+                if (autoPlay) void player.audio.play();
+            } catch (err) {
+                if (cancelled || abort.signal.aborted) return;
+                reportError({
+                    kind: "load-failed",
+                    message: err instanceof Error ? err.message : String(err),
+                });
+            }
+        })();
+
+        function reportError(nextError: WaveformSpectrogramError): void {
+            setLoading(false);
+            setError(nextError);
+            onError?.(nextError);
+        }
+
+        return () => {
+            cancelled = true;
+            abort.abort();
+            destroyPlayer(playerRef);
+        };
+    }, [
+        source,
+        metadata,
+        loopSelection,
+        autoPlay,
+        onReady,
+        onPlaybackChange,
+        onPositionChange,
+        onRegionChange,
+        onMetricsChange,
+        onError,
+    ]);
+
+    const rootClassName = ["wr-player", className].filter(Boolean).join(" ");
+    const title = loadedName ?? "Audio";
+
+    return (
+        <div ref={rootRef} className={rootClassName} style={style} data-loading={loading || undefined}>
+            {error ? (
+                <div className="wr-error" role="alert">
+                    <div className="wr-error-title">This file can't be played</div>
+                    <div className="wr-error-detail">{error.message}</div>
+                </div>
+            ) : null}
+            <header id="top" className="wr-top" hidden={!!error}>
+                <button
+                    ref={buttonRef}
+                    id="play-pause"
+                    type="button"
+                    disabled={!source || loading}
+                    aria-label={playing ? "Pause" : "Play"}
+                >
+                    <svg className="ic ic-play" viewBox="0 0 12 12" width="14" height="14" aria-hidden="true">
+                        <path d="M3 2 L10 6 L3 10 Z" fill="currentColor" />
+                    </svg>
+                    <svg className="ic ic-pause" viewBox="0 0 12 12" width="14" height="14" aria-hidden="true">
+                        <rect x="3" y="2" width="2.5" height="8" fill="currentColor" />
+                        <rect x="6.5" y="2" width="2.5" height="8" fill="currentColor" />
+                    </svg>
+                </button>
+                <div className="wr-info">
+                    <div className="wr-info-primary">
+                    <span className="wr-meta-part wr-filename" title={title}>{title}</span>
+                    </div>
+                    <div className="wr-info-secondary">
+                        <div className="wr-info-secondary-meta">
+                            <span className="wr-meta-part">{metadata?.mimeType ?? ""}</span>
+                        </div>
+                        <div className="wr-time-display">
+                            <span ref={positionRef} id="position">{formatTime(position)}</span>
+                            {" / "}
+                            <span ref={durationRef} id="duration">{formatTime(duration)}</span>
+                        </div>
+                    </div>
+                </div>
+                <div className="wr-view-mode" role="group" aria-label="Display mode">
+                    <button
+                        type="button"
+                        aria-pressed={viewMode === "waveform"}
+                        onClick={() => setViewMode("waveform")}
+                    >
+                        Waveform
+                    </button>
+                    <button
+                        type="button"
+                        aria-pressed={viewMode === "spectrum"}
+                        onClick={() => setViewMode("spectrum")}
+                    >
+                        Spectrum
+                    </button>
+                    <button
+                        type="button"
+                        aria-pressed={viewMode === "both"}
+                        onClick={() => setViewMode("both")}
+                    >
+                        Both
+                    </button>
+                </div>
+            </header>
+            <div
+                ref={seekBarRef}
+                id="seek-bar"
+                className="wr-seek-bar"
+                data-view-mode={viewMode}
+                data-visuals-ready={analysisReady || undefined}
+                hidden={!!error}
+            >
+                <div className="wr-visual-loading" hidden={!source || analysisReady}>
+                    <div className="wr-spinner" aria-hidden="true" />
+                    <span>Analyzing audio</span>
+                </div>
+                <canvas id="waveform" />
+                <div ref={spectrogramWrapRef} id="spectrogram-wrap">
+                    <canvas id="spectrogram" />
+                </div>
+                <div id="playhead" />
+                <div id="loop-region" hidden />
+                <div id="stats-sample" hidden>
+                    <span className="stat-time" id="s-time">00:00.000</span>
+                    <span className="stat"><span className="k">pk</span><span className="v" id="s-peak">-</span></span>
+                    <span className="stat"><span className="k">RMS</span><span className="v" id="s-rms">-</span></span>
+                </div>
+                <div id="loop-region-stats" hidden>
+                    <span id="loop-start-time">00:00.000</span>
+                    <span className="loop-sep">-</span>
+                    <span id="loop-end-time">00:00.000</span>
+                </div>
+            </div>
+            <footer id="stats" className="wr-stats" hidden={!!error}>
+                <span className="stat"><span className="k" title="Sample peak">SP</span><span className="v" id="m-samplepeak">-</span></span>
+                <span className="sep" aria-hidden="true">.</span>
+                <span className="stat"><span className="k" title="True peak">TP</span><span className="v" id="m-truepeak">-</span></span>
+                <span className="sep" aria-hidden="true">.</span>
+                <span className="stat"><span className="k" title="Root mean square">RMS</span><span className="v" id="m-rms">-</span></span>
+                <span className="sep" aria-hidden="true">.</span>
+                <span className="stat"><span className="k" title="Integrated loudness">LUFS</span><span className="v" id="m-i">-</span></span>
+            </footer>
+        </div>
+    );
+});
+
+function destroyPlayer(ref: { current: Player | null }): void {
+    if (!ref.current) return;
+    ref.current.destroy();
+    ref.current = null;
+}
+
+function defaultErrorMessage(kind: WaveformSpectrogramError["kind"]): string {
+    if (kind === "unsupported") return "The file format is not supported.";
+    if (kind === "playback-unsupported") return "Playback is not supported in this browser.";
+    if (kind === "load-failed") return "The audio source could not be loaded.";
+    return "The audio file could not be decoded.";
+}
+
+function isTextEditingTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    if (target.isContentEditable) return true;
+    const tag = target.tagName.toLowerCase();
+    if (tag === "textarea" || tag === "select") return true;
+    if (tag !== "input") return false;
+    const input = target as HTMLInputElement;
+    const type = input.type.toLowerCase();
+    return ![
+        "button",
+        "checkbox",
+        "color",
+        "file",
+        "image",
+        "radio",
+        "range",
+        "reset",
+        "submit",
+    ].includes(type);
+}

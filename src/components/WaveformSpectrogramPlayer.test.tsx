@@ -1,0 +1,162 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent } from "@testing-library/react";
+import React, { createRef } from "react";
+import { beforeEach, expect, test, vi } from "vitest";
+import {
+    WaveformSpectrogramPlayer,
+    type WaveformSpectrogramPlayerHandle,
+} from "./WaveformSpectrogramPlayer";
+
+const destroy = vi.fn();
+const play = vi.fn(async () => undefined);
+const pause = vi.fn();
+const setRegion = vi.fn();
+const clearRegion = vi.fn();
+let latestObserver: { onAnalysisDone?: () => void } | null = null;
+const mockAudio = new EventTarget() as EventTarget & {
+    duration: number;
+    readyState: number;
+    currentTime: number;
+    paused: boolean;
+    play: typeof play;
+    pause: typeof pause;
+};
+
+vi.mock("../internal/source-loader", () => ({
+    loadAudioSource: vi.fn(async () => ({
+        source: {},
+        store: {},
+        chunkBus: {},
+        format: null,
+        name: "fixture.wav",
+        sizeBytes: 1234,
+        mimeType: "audio/wav",
+    })),
+}));
+
+vi.mock("../internal/player", () => ({
+    createPlayer: vi.fn(async (...args: unknown[]) => {
+        latestObserver = args[12] as typeof latestObserver;
+        return {
+            destroy,
+            audio: mockAudio,
+            worker: {},
+            loopRegion: {
+                setRegion,
+                clearRegion,
+            },
+        };
+    }),
+}));
+
+beforeEach(() => {
+    destroy.mockClear();
+    play.mockClear();
+    pause.mockClear();
+    setRegion.mockClear();
+    clearRegion.mockClear();
+    latestObserver = null;
+    mockAudio.duration = 12.5;
+    mockAudio.readyState = 1;
+    mockAudio.currentTime = 0;
+    mockAudio.paused = true;
+    mockAudio.play = play;
+    mockAudio.pause = pause;
+});
+
+test("shows visual loading until analysis completes", async () => {
+    const { container } = render(
+        <WaveformSpectrogramPlayer
+            source={new Blob(["data"], { type: "audio/wav" })}
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("Analyzing audio")).not.toBeNull());
+    const seekBar = container.querySelector("#seek-bar");
+    expect(seekBar?.getAttribute("data-visuals-ready")).toBeNull();
+
+    latestObserver?.onAnalysisDone?.();
+
+    await waitFor(() =>
+        expect(seekBar?.getAttribute("data-visuals-ready")).toBe("true"),
+    );
+    expect(screen.getByText("Analyzing audio").parentElement?.hasAttribute("hidden")).toBe(true);
+});
+
+test("renders built-in controls and placeholder metadata", () => {
+    render(<WaveformSpectrogramPlayer metadata={{ name: "empty.wav" }} />);
+
+    expect(screen.getByRole("button", { name: "Play" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText("empty.wav")).not.toBeNull();
+    expect(screen.getAllByText("00:00.000").length).toBeGreaterThan(0);
+});
+
+test("loads source and exposes imperative controls", async () => {
+    const ref = createRef<WaveformSpectrogramPlayerHandle>();
+    const onReady = vi.fn();
+    render(
+        <WaveformSpectrogramPlayer
+            ref={ref}
+            source={new Blob(["data"], { type: "audio/wav" })}
+            onReady={onReady}
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    mockAudio.dispatchEvent(new Event("loadedmetadata"));
+
+    await waitFor(() =>
+        expect(onReady).toHaveBeenCalledWith({
+            duration: 12.5,
+            name: "fixture.wav",
+            sizeBytes: 1234,
+            mimeType: "audio/wav",
+        }),
+    );
+
+    await ref.current?.play();
+    ref.current?.pause();
+    ref.current?.seek(3);
+    ref.current?.setLoopRegion(1, 2);
+    ref.current?.clearLoopRegion();
+
+    expect(play).toHaveBeenCalled();
+    expect(pause).toHaveBeenCalled();
+    expect(mockAudio.currentTime).toBe(3);
+    expect(setRegion).toHaveBeenCalledWith(1, 2);
+    expect(clearRegion).toHaveBeenCalled();
+});
+
+test("toggles playback with the space bar", async () => {
+    render(
+        <WaveformSpectrogramPlayer
+            source={new Blob(["data"], { type: "audio/wav" })}
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " }));
+    expect(play).toHaveBeenCalledTimes(1);
+
+    mockAudio.paused = false;
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " }));
+    expect(pause).toHaveBeenCalledTimes(1);
+});
+
+test("toggles between waveform, spectrum, and both display modes", () => {
+    const { container } = render(
+        <WaveformSpectrogramPlayer
+            metadata={{ name: "empty.wav" }}
+            defaultViewMode="waveform"
+        />,
+    );
+    const seekBar = container.querySelector("#seek-bar");
+    expect(seekBar?.getAttribute("data-view-mode")).toBe("waveform");
+
+    fireEvent.click(screen.getByRole("button", { name: "Spectrum" }));
+    expect(seekBar?.getAttribute("data-view-mode")).toBe("spectrum");
+
+    fireEvent.click(screen.getByRole("button", { name: "Both" }));
+    expect(seekBar?.getAttribute("data-view-mode")).toBe("both");
+});

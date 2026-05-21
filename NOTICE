@@ -1,0 +1,13 @@
+This package includes code adapted from Audio File MCP App:
+
+  @counterpoint-studio/audio-file-mcp-app
+  https://github.com/counterpoint-studio/audio-file-mcp-app
+
+Original license:
+
+  ISC License
+  Copyright (c) 2026 Counterpoint Studio OÜ
+
+The adapted portions include the audio playback engine, waveform and
+spectrogram analysis pipeline, WebAssembly DSP integration, and associated
+tests/build scripts.
