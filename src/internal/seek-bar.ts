@@ -28,6 +28,7 @@ export type ViewportInteraction = "live" | "settled";
 export type PlayheadFollowOptions = {
     enabled?: boolean;
     edgeFraction?: number;
+    resumeDelayMs?: number;
 };
 
 export type MarkerSnapOptions = {
@@ -40,6 +41,7 @@ const RANGE_HANDLE_HIT_PX = 8;
 const DEFAULT_MARKER_SNAP_RADIUS_PX = 12;
 const FULL_VIEW_SNAP_FRACTION = 0.98;
 const DEFAULT_FOLLOW_EDGE_FRACTION = 0.18;
+const DEFAULT_FOLLOW_RESUME_DELAY_MS = 250;
 
 export function gestureKind(
     downX: number,
@@ -137,6 +139,7 @@ export function createSeekBar(
 ): SeekBar {
     const rangeSelection = options.rangeSelection ?? options.loopSelection ?? false;
     const followPlayback = normalizePlayheadFollowOptions(options.followPlayback);
+    let followSuppressedUntilMs = 0;
     const markerSnap = normalizeMarkerSnapOptions(options.snapToMarkers);
     let snapMarkers = sanitizeSnapMarkers(options.snapMarkers);
     let rafId = 0;
@@ -250,11 +253,16 @@ export function createSeekBar(
         );
     };
 
+    const suppressFollowPlayback = () => {
+        if (!followPlayback.enabled) return;
+        followSuppressedUntilMs = Date.now() + followPlayback.resumeDelayMs;
+    };
+
     const tick = () => {
         if (gestureState === "idle") {
             const { currentTime, duration } = audio;
             if (Number.isFinite(duration) && duration > 0) {
-                if (followPlayback.enabled) {
+                if (followPlayback.enabled && Date.now() >= followSuppressedUntilMs) {
                     const active = ensureViewport();
                     if (active) {
                         const sample = currentTime * active.sampleRate;
@@ -344,6 +352,7 @@ export function createSeekBar(
         }
         wasPlayingBeforeScrub = !audio.paused;
         if (wasPlayingBeforeScrub) audio.pause();
+        suppressFollowPlayback();
         if (rangeEditMode === "create") {
             audio.currentTime = downSeconds;
             setProgress(downProgress);
@@ -421,6 +430,7 @@ export function createSeekBar(
         const wasDragging = gestureState === "dragging";
         gestureState = "idle";
         wasPlayingBeforeScrub = false;
+        suppressFollowPlayback();
         if (e.type === "pointercancel") {
             if (wasDragging && rangeSelection) {
                 if (rangeEditMode === "create") {
@@ -462,6 +472,7 @@ export function createSeekBar(
         const anchor = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
         const delta = e.deltaY;
         const scale = Math.exp(-delta * 0.0025);
+        suppressFollowPlayback();
         applyZoomAtProgress(anchor, scale, "live");
     };
 
@@ -557,15 +568,24 @@ function normalizePlayheadFollowOptions(
     options: boolean | PlayheadFollowOptions | undefined,
 ): Required<PlayheadFollowOptions> {
     if (options === true) {
-        return { enabled: true, edgeFraction: DEFAULT_FOLLOW_EDGE_FRACTION };
+        return {
+            enabled: true,
+            edgeFraction: DEFAULT_FOLLOW_EDGE_FRACTION,
+            resumeDelayMs: DEFAULT_FOLLOW_RESUME_DELAY_MS,
+        };
     }
     if (typeof options === "object" && options !== null) {
         return {
             enabled: options.enabled !== false,
             edgeFraction: sanitizeFollowEdgeFraction(options.edgeFraction),
+            resumeDelayMs: sanitizeFollowResumeDelayMs(options.resumeDelayMs),
         };
     }
-    return { enabled: false, edgeFraction: DEFAULT_FOLLOW_EDGE_FRACTION };
+    return {
+        enabled: false,
+        edgeFraction: DEFAULT_FOLLOW_EDGE_FRACTION,
+        resumeDelayMs: DEFAULT_FOLLOW_RESUME_DELAY_MS,
+    };
 }
 
 function normalizeMarkerSnapOptions(
@@ -603,4 +623,11 @@ function sanitizeFollowEdgeFraction(edgeFraction: number | undefined): number {
         return DEFAULT_FOLLOW_EDGE_FRACTION;
     }
     return Math.max(0.05, Math.min(0.45, edgeFraction));
+}
+
+function sanitizeFollowResumeDelayMs(resumeDelayMs: number | undefined): number {
+    if (typeof resumeDelayMs !== "number" || !Number.isFinite(resumeDelayMs)) {
+        return DEFAULT_FOLLOW_RESUME_DELAY_MS;
+    }
+    return Math.max(0, Math.min(5000, resumeDelayMs));
 }

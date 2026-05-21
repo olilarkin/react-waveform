@@ -81,6 +81,7 @@ export type WaveformMarkerLayer = {
 export type WaveformPlayheadFollowOptions = {
     enabled?: boolean;
     edgeFraction?: number;
+    resumeDelayMs?: number;
 };
 
 export type WaveformMarkerSnapOptions = {

@@ -183,6 +183,7 @@ test("passes independent range selection and loop playback options", async () =>
             source={new Blob(["data"], { type: "audio/wav" })}
             rangeSelection
             loopPlayback
+            followPlayback={{ enabled: true, resumeDelayMs: 500 }}
         />,
     );
 
@@ -190,6 +191,7 @@ test("passes independent range selection and loop playback options", async () =>
     expect(latestOptions).toMatchObject({
         rangeSelection: true,
         loopPlayback: true,
+        followPlayback: { enabled: true, resumeDelayMs: 500 },
     });
 });
 
