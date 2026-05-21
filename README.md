@@ -89,6 +89,7 @@ export function AudioInspector() {
 - `locators?: { leftSeconds: number; rightSeconds: number } | null`
 - `defaultLocators?: { leftSeconds: number; rightSeconds: number } | null`
 - `locatorControls?: boolean | { enabled?: boolean; color?: string; showLabels?: boolean }` defaults to `false`
+- `appearance?: { accentColor?: string; textColor?: string; mutedTextColor?: string; faintTextColor?: string; borderColor?: string; backgroundColor?: string; playheadColor?: string; rangeFillColor?: string; rangeHandleColor?: string; spectrogramBackgroundColor?: string }`
 - `className?: string`
 - `style?: React.CSSProperties`
 - `onReady(info)`
@@ -105,6 +106,8 @@ The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `zoomIn()`, `zo
 `followPlayback` is opt-in. When enabled and the user is zoomed in, playback shifts the visible viewport once the playhead leaves the configured edge margin. It is suppressed while the user interacts with the timeline and resumes after `resumeDelayMs`, which defaults to `250`. `edgeFraction` defaults to `0.18` and is clamped to a practical range.
 
 `rangeSelection` controls drag-to-select range gestures. Ranges can be controlled with `range`, initialized with `defaultRange`, or changed through the imperative ref. Use `setRangeNormalized(start,end)` for `0..1` file positions and `setRangeCenterSpan(centerSeconds,spanSeconds)` for centered selections. Existing ranges can be edited by dragging either edge or moved by dragging inside the range. `loopPlayback` controls whether playback loops the selected/programmatic range. They are independent so hosts can use selection as an analysis range without changing transport behavior.
+
+`appearance` provides a typed styling surface for common colors. It maps to CSS variables on the root player, so advanced consumers can still override the same variables through `style` or external CSS.
 
 ## Locators
 

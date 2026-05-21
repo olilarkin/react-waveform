@@ -100,6 +100,19 @@ export type WaveformLocatorOptions = {
     showLabels?: boolean;
 };
 
+export type WaveformAppearanceOptions = {
+    accentColor?: string;
+    textColor?: string;
+    mutedTextColor?: string;
+    faintTextColor?: string;
+    borderColor?: string;
+    backgroundColor?: string;
+    playheadColor?: string;
+    rangeFillColor?: string;
+    rangeHandleColor?: string;
+    spectrogramBackgroundColor?: string;
+};
+
 export type WaveformSpectrogramPlayerHandle = {
     play(): Promise<void>;
     pause(): void;
@@ -136,6 +149,7 @@ export type WaveformSpectrogramPlayerProps = {
     locators?: WaveformLocators;
     defaultLocators?: WaveformLocators;
     locatorControls?: boolean | WaveformLocatorOptions;
+    appearance?: WaveformAppearanceOptions;
     className?: string;
     style?: CSSProperties;
     onReady?(info: WaveformSpectrogramReadyInfo): void;
@@ -171,6 +185,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         locators,
         defaultLocators = null,
         locatorControls = false,
+        appearance,
         className,
         style,
         onReady,
@@ -549,9 +564,14 @@ export const WaveformSpectrogramPlayer = forwardRef<
         () => mapLocators(activeLocators, duration, sampleRate, viewport),
         [activeLocators, duration, sampleRate, viewport],
     );
+    const appearanceStyle = useMemo(() => appearanceToStyle(appearance), [appearance]);
+    const rootStyle = useMemo(
+        () => (appearanceStyle ? { ...appearanceStyle, ...style } : style),
+        [appearanceStyle, style],
+    );
 
     return (
-        <div ref={rootRef} className={rootClassName} style={style} data-loading={loading || undefined}>
+        <div ref={rootRef} className={rootClassName} style={rootStyle} data-loading={loading || undefined}>
             {error ? (
                 <div className="wr-error" role="alert">
                     <div className="wr-error-title">This file can't be played</div>
@@ -762,6 +782,28 @@ function normalizeLocatorOptions(
         color: "var(--wr-accent)",
         showLabels: true,
     };
+}
+
+function appearanceToStyle(
+    appearance: WaveformAppearanceOptions | undefined,
+): CSSProperties | undefined {
+    if (!appearance) return undefined;
+    const vars: Record<string, string> = {};
+    setCssVar(vars, "--wr-color-accent", appearance.accentColor);
+    setCssVar(vars, "--wr-color-text", appearance.textColor);
+    setCssVar(vars, "--wr-color-text-muted", appearance.mutedTextColor);
+    setCssVar(vars, "--wr-color-text-faint", appearance.faintTextColor);
+    setCssVar(vars, "--wr-color-border", appearance.borderColor);
+    setCssVar(vars, "--wr-color-background", appearance.backgroundColor);
+    setCssVar(vars, "--wr-playhead-color", appearance.playheadColor);
+    setCssVar(vars, "--wr-range-fill", appearance.rangeFillColor);
+    setCssVar(vars, "--wr-range-handle", appearance.rangeHandleColor);
+    setCssVar(vars, "--wr-spectrogram-background", appearance.spectrogramBackgroundColor);
+    return Object.keys(vars).length > 0 ? vars as CSSProperties : undefined;
+}
+
+function setCssVar(vars: Record<string, string>, name: string, value: string | undefined): void {
+    if (typeof value === "string" && value.length > 0) vars[name] = value;
 }
 
 function normalizeLocators(

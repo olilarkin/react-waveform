@@ -11,7 +11,7 @@
     --wr-ink-faint: var(--wr-color-text-faint, #aaa);
     --wr-border: var(--wr-color-border, #dcdcdc);
     --wr-seek-bg: var(--wr-color-background, #ececec);
-    --wr-accent: #e6007e;
+    --wr-accent: var(--wr-color-accent, #e6007e);
     --wr-spectrogram-height: 60px;
     width: 100%;
     height: 240px;
@@ -297,7 +297,7 @@
     right: 0;
     bottom: 0;
     height: var(--wr-spectrogram-height);
-    background: #000;
+    background: var(--wr-spectrogram-background, #000);
     border-top: 1px solid var(--wr-border);
     overflow: hidden;
 }
@@ -330,7 +330,7 @@
     left: 0;
     width: 2px;
     height: 100%;
-    background: var(--wr-accent);
+    background: var(--wr-playhead-color, var(--wr-accent));
     transform: translateX(calc(var(--progress, 0) * 100cqi));
     pointer-events: none;
     will-change: transform;
@@ -458,7 +458,7 @@
     position: absolute;
     top: 0;
     height: 100%;
-    background: color-mix(in srgb, var(--wr-accent) 22%, transparent);
+    background: var(--wr-range-fill, color-mix(in srgb, var(--wr-accent) 22%, transparent));
     pointer-events: none;
     left: calc(var(--loop-start, 0) * 100cqi);
     width: calc((var(--loop-end, 0) - var(--loop-start, 0)) * 100cqi);
@@ -472,7 +472,7 @@
     top: 0;
     width: 6px;
     height: 100%;
-    background: var(--wr-accent);
+    background: var(--wr-range-handle, var(--wr-accent));
     opacity: 0.85;
 }
 

@@ -273,6 +273,31 @@ test("toggles between waveform, spectrum, and both display modes", () => {
     expect(seekBar?.getAttribute("data-view-mode")).toBe("both");
 });
 
+test("applies appearance options as css variables", () => {
+    const { container } = render(
+        <WaveformSpectrogramPlayer
+            metadata={{ name: "empty.wav" }}
+            appearance={{
+                accentColor: "#123456",
+                textColor: "#abcdef",
+                backgroundColor: "#f4f4f4",
+                playheadColor: "#ff0000",
+                rangeFillColor: "rgba(255, 0, 0, 0.2)",
+                rangeHandleColor: "#00ff00",
+                spectrogramBackgroundColor: "#101010",
+            }}
+        />,
+    );
+    const player = container.querySelector<HTMLElement>(".wr-player");
+    expect(player?.style.getPropertyValue("--wr-color-accent")).toBe("#123456");
+    expect(player?.style.getPropertyValue("--wr-color-text")).toBe("#abcdef");
+    expect(player?.style.getPropertyValue("--wr-color-background")).toBe("#f4f4f4");
+    expect(player?.style.getPropertyValue("--wr-playhead-color")).toBe("#ff0000");
+    expect(player?.style.getPropertyValue("--wr-range-fill")).toBe("rgba(255, 0, 0, 0.2)");
+    expect(player?.style.getPropertyValue("--wr-range-handle")).toBe("#00ff00");
+    expect(player?.style.getPropertyValue("--wr-spectrogram-background")).toBe("#101010");
+});
+
 test("renders marker layers in sync with viewport changes", async () => {
     const { container } = render(
         <WaveformSpectrogramPlayer
