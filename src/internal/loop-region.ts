@@ -10,10 +10,10 @@ import {
 export type LoopRegion = {
     setPreview(p1: number, p2: number): void;
     setPreviewSeconds(startSec: number, endSec: number): void;
-    setRegion(startSec: number, endSec: number): void;
+    setRegion(startSec: number, endSec: number, notify?: boolean): void;
     getRegion(): { startSeconds: number; endSeconds: number } | null;
     setViewport(viewport: TimelineViewport | null): void;
-    clearRegion(): void;
+    clearRegion(notify?: boolean): void;
     destroy(): void;
 };
 
@@ -92,10 +92,10 @@ export function createLoopRegion(
                 observer?.onPreview?.(startSec, endSec);
             }
         },
-        setRegion(startSec, endSec) {
+        setRegion(startSec, endSec, notify = true) {
             const { duration } = audio;
             if (!Number.isFinite(duration) || duration <= 0) {
-                this.clearRegion();
+                this.clearRegion(notify);
                 return;
             }
             const startClamped = Math.max(0, Math.min(duration, startSec));
@@ -110,7 +110,7 @@ export function createLoopRegion(
             startEl.textContent = formatTime(start);
             endEl.textContent = formatTime(end);
             statsEl.hidden = false;
-            observer?.onCommit?.(start, end);
+            if (notify) observer?.onCommit?.(start, end);
         },
         getRegion() {
             return hasRegion
@@ -121,7 +121,7 @@ export function createLoopRegion(
             viewport = nextViewport;
             updateRegionDisplay();
         },
-        clearRegion() {
+        clearRegion(notify = true) {
             hasRegion = false;
             regionStartSec = 0;
             regionEndSec = 0;
@@ -131,7 +131,7 @@ export function createLoopRegion(
             startEl.textContent = "00:00.000";
             endEl.textContent = "00:00.000";
             setVars(0, 0);
-            observer?.onCleared?.();
+            if (notify) observer?.onCleared?.();
         },
         destroy() {
             // No persistent listeners: the facade owns loop-region playback.

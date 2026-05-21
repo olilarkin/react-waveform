@@ -49,6 +49,8 @@ export type WaveformSpectrogramRegion = {
     endSeconds: number;
 } | null;
 
+export type WaveformRangeSelection = WaveformSpectrogramRegion;
+
 export type WaveformSpectrogramError = {
     kind: "unsupported" | "decode-failed" | "playback-unsupported" | "load-failed";
     message: string;
@@ -100,6 +102,8 @@ export type WaveformSpectrogramPlayerHandle = {
     clearLocators(): void;
     goToLeftLocator(): void;
     goToRightLocator(): void;
+    setRange(startSeconds: number, endSeconds: number): void;
+    clearRange(): void;
     setLoopRegion(startSeconds: number, endSeconds: number): void;
     clearLoopRegion(): void;
 };
@@ -115,6 +119,8 @@ export type WaveformSpectrogramPlayerProps = {
     analysisCache?: AnalysisCacheOptions;
     followPlayback?: boolean | WaveformPlayheadFollowOptions;
     markerLayers?: WaveformMarkerLayer[];
+    range?: WaveformRangeSelection;
+    defaultRange?: WaveformRangeSelection;
     locators?: WaveformLocators;
     defaultLocators?: WaveformLocators;
     locatorControls?: boolean | WaveformLocatorOptions;
@@ -123,6 +129,7 @@ export type WaveformSpectrogramPlayerProps = {
     onReady?(info: WaveformSpectrogramReadyInfo): void;
     onPlaybackChange?(playing: boolean): void;
     onPositionChange?(position: WaveformSpectrogramPosition): void;
+    onRangeChange?(range: WaveformRangeSelection): void;
     onRegionChange?(region: WaveformSpectrogramRegion): void;
     onLocatorsChange?(locators: WaveformLocators): void;
     onMetricsChange?(metrics: LiveMetrics): void;
@@ -146,6 +153,8 @@ export const WaveformSpectrogramPlayer = forwardRef<
         analysisCache = true,
         followPlayback = false,
         markerLayers = [],
+        range,
+        defaultRange = null,
         locators,
         defaultLocators = null,
         locatorControls = false,
@@ -154,6 +163,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         onReady,
         onPlaybackChange,
         onPositionChange,
+        onRangeChange,
         onRegionChange,
         onLocatorsChange,
         onMetricsChange,
@@ -170,6 +180,8 @@ export const WaveformSpectrogramPlayer = forwardRef<
     const playerRef = useRef<Player | null>(null);
     const readyBaseRef = useRef<ReadyPartial | null>(null);
     const decoderInfoRef = useRef<{ channels?: number; sampleRate?: number }>({});
+    const activeRangeRef = useRef<WaveformRangeSelection>(defaultRange);
+    const appliedRangeKeyRef = useRef<string>("unapplied");
 
     const [loading, setLoading] = useState(false);
     const [playing, setPlaying] = useState(false);
@@ -181,11 +193,22 @@ export const WaveformSpectrogramPlayer = forwardRef<
     const [analysisReady, setAnalysisReady] = useState(false);
     const [viewport, setViewport] = useState<TimelineViewport | null>(null);
     const [sampleRate, setSampleRate] = useState(1);
+    const [internalRange, setInternalRange] = useState<WaveformRangeSelection>(defaultRange);
     const [internalLocators, setInternalLocators] = useState<WaveformLocators>(defaultLocators);
+    const activeRange = range === undefined ? internalRange : range;
     const activeLocators = locators === undefined ? internalLocators : locators;
     const locatorOptions = normalizeLocatorOptions(locatorControls);
     const effectiveRangeSelection = rangeSelection ?? loopSelection ?? false;
     const effectiveLoopPlayback = loopPlayback ?? loopSelection ?? false;
+
+    const commitRange = (nextRange: WaveformRangeSelection) => {
+        appliedRangeKeyRef.current = rangeKey(nextRange);
+        if (range === undefined) setInternalRange(nextRange);
+        onRangeChange?.(nextRange);
+        onRegionChange?.(nextRange);
+    };
+
+    activeRangeRef.current = activeRange;
 
     const commitLocators = (nextLocators: WaveformLocators) => {
         if (locators === undefined) setInternalLocators(nextLocators);
@@ -214,13 +237,37 @@ export const WaveformSpectrogramPlayer = forwardRef<
                 playerRef.current.audio.currentTime = activeLocators.rightSeconds;
             }
         },
+        setRange: (startSeconds, endSeconds) => {
+            const nextRange = normalizeRange(startSeconds, endSeconds);
+            if (playerRef.current) {
+                playerRef.current.loopRegion.setRegion(nextRange.startSeconds, nextRange.endSeconds);
+            } else {
+                commitRange(nextRange);
+            }
+        },
+        clearRange: () => {
+            if (playerRef.current) {
+                playerRef.current.loopRegion.clearRegion();
+            } else {
+                commitRange(null);
+            }
+        },
         setLoopRegion: (startSeconds, endSeconds) => {
-            playerRef.current?.loopRegion.setRegion(startSeconds, endSeconds);
+            const nextRange = normalizeRange(startSeconds, endSeconds);
+            if (playerRef.current) {
+                playerRef.current.loopRegion.setRegion(nextRange.startSeconds, nextRange.endSeconds);
+            } else {
+                commitRange(nextRange);
+            }
         },
         clearLoopRegion: () => {
-            playerRef.current?.loopRegion.clearRegion();
+            if (playerRef.current) {
+                playerRef.current.loopRegion.clearRegion();
+            } else {
+                commitRange(null);
+            }
         },
-    }), [activeLocators, locators, onLocatorsChange]);
+    }), [activeLocators, locators, onLocatorsChange, onRangeChange, onRegionChange, range]);
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
@@ -254,6 +301,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
             setAnalysisReady(false);
             setViewport(null);
             setSampleRate(1);
+            appliedRangeKeyRef.current = "unapplied";
             return;
         }
 
@@ -275,6 +323,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         setAnalysisReady(false);
         setViewport(null);
         setSampleRate(1);
+        appliedRangeKeyRef.current = "unapplied";
         setLoadedName(metadata?.name);
         readyBaseRef.current = null;
         decoderInfoRef.current = {};
@@ -329,10 +378,10 @@ export const WaveformSpectrogramPlayer = forwardRef<
                             onRegionChange?.({ startSeconds, endSeconds });
                         },
                         onRegion: (startSeconds, endSeconds) => {
-                            onRegionChange?.({ startSeconds, endSeconds });
+                            commitRange({ startSeconds, endSeconds });
                         },
                         onRegionCleared: () => {
-                            onRegionChange?.(null);
+                            commitRange(null);
                         },
                         onViewport: (nextViewport) => {
                             setViewport(nextViewport);
@@ -415,10 +464,26 @@ export const WaveformSpectrogramPlayer = forwardRef<
         onReady,
         onPlaybackChange,
         onPositionChange,
+        onRangeChange,
         onRegionChange,
         onMetricsChange,
         onError,
     ]);
+
+    useEffect(() => {
+        const player = playerRef.current;
+        if (!player) return;
+        if (!Number.isFinite(player.audio.duration) || player.audio.duration <= 0) return;
+        const nextRange = activeRangeRef.current;
+        const nextKey = rangeKey(nextRange);
+        if (appliedRangeKeyRef.current === nextKey) return;
+        if (nextRange) {
+            player.loopRegion.setRegion(nextRange.startSeconds, nextRange.endSeconds, false);
+        } else {
+            player.loopRegion.clearRegion(false);
+        }
+        appliedRangeKeyRef.current = nextKey;
+    }, [activeRange, duration]);
 
     const rootClassName = ["wr-player", className].filter(Boolean).join(" ");
     const title = loadedName ?? "Audio";
@@ -654,6 +719,21 @@ function normalizeLocators(
     return left <= right
         ? { leftSeconds: left, rightSeconds: right }
         : { leftSeconds: right, rightSeconds: left };
+}
+
+function normalizeRange(
+    startSeconds: number,
+    endSeconds: number,
+): NonNullable<WaveformRangeSelection> {
+    const start = Number.isFinite(startSeconds) ? Math.max(0, startSeconds) : 0;
+    const end = Number.isFinite(endSeconds) ? Math.max(0, endSeconds) : 0;
+    return start <= end
+        ? { startSeconds: start, endSeconds: end }
+        : { startSeconds: end, endSeconds: start };
+}
+
+function rangeKey(range: WaveformRangeSelection): string {
+    return range ? `${range.startSeconds}:${range.endSeconds}` : "null";
 }
 
 function mapLocators(

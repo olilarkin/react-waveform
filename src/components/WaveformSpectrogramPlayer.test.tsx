@@ -15,6 +15,8 @@ const clearRegion = vi.fn();
 const getRegion = vi.fn(() => null);
 let latestObserver: {
     onAnalysisDone?: () => void;
+    onRegion?: (startSeconds: number, endSeconds: number) => void;
+    onRegionCleared?: () => void;
     onViewport?: (viewport: {
         startSample: number;
         endSample: number;
@@ -171,6 +173,46 @@ test("passes independent range selection and loop playback options", async () =>
         rangeSelection: true,
         loopPlayback: true,
     });
+});
+
+test("supports controlled range selection and range callbacks", async () => {
+    const onRangeChange = vi.fn();
+    const source = new Blob(["data"], { type: "audio/wav" });
+    const { rerender } = render(
+        <WaveformSpectrogramPlayer
+            source={source}
+            range={{ startSeconds: 1, endSeconds: 4 }}
+            onRangeChange={onRangeChange}
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    mockAudio.dispatchEvent(new Event("loadedmetadata"));
+
+    await waitFor(() =>
+        expect(setRegion).toHaveBeenCalledWith(1, 4, false),
+    );
+
+    rerender(
+        <WaveformSpectrogramPlayer
+            source={source}
+            range={{ startSeconds: 2, endSeconds: 5 }}
+            onRangeChange={onRangeChange}
+        />,
+    );
+
+    await waitFor(() =>
+        expect(setRegion).toHaveBeenCalledWith(2, 5, false),
+    );
+
+    latestObserver?.onRegion?.(3, 6);
+    expect(onRangeChange).toHaveBeenLastCalledWith({
+        startSeconds: 3,
+        endSeconds: 6,
+    });
+
+    latestObserver?.onRegionCleared?.();
+    expect(onRangeChange).toHaveBeenLastCalledWith(null);
 });
 
 test("toggles playback with the space bar", async () => {

@@ -46,6 +46,7 @@ export function AudioInspector() {
         rangeSelection
         loopPlayback
         followPlayback={{ enabled: true, edgeFraction: 0.18 }}
+        defaultRange={{ startSeconds: 4, endSeconds: 12 }}
         locatorControls
         defaultLocators={{ leftSeconds: 4, rightSeconds: 12 }}
         markerLayers={[
@@ -60,7 +61,7 @@ export function AudioInspector() {
           },
         ]}
         onReady={(info) => console.log("ready", info)}
-        onRegionChange={(region) => console.log("region", region)}
+        onRangeChange={(range) => console.log("range", range)}
         onError={(error) => console.error(error)}
       />
     </>
@@ -77,6 +78,8 @@ export function AudioInspector() {
 - `rangeSelection?: boolean` defaults to `false`
 - `loopPlayback?: boolean` defaults to `false`
 - `loopSelection?: boolean` legacy alias for enabling both range selection and loop playback
+- `range?: { startSeconds: number; endSeconds: number } | null`
+- `defaultRange?: { startSeconds: number; endSeconds: number } | null`
 - `defaultViewMode?: "waveform" | "spectrum" | "both"` defaults to `"both"`
 - `autoPlay?: boolean` defaults to `false`
 - `followPlayback?: boolean | { enabled?: boolean; edgeFraction?: number }` defaults to `false`
@@ -89,16 +92,17 @@ export function AudioInspector() {
 - `onReady(info)`
 - `onPlaybackChange(playing)`
 - `onPositionChange(position)`
+- `onRangeChange(range)`
 - `onRegionChange(region)`
 - `onLocatorsChange(locators)`
 - `onMetricsChange(metrics)`
 - `onError(error)`
 
-The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `setLocators(left,right)`, `clearLocators()`, `goToLeftLocator()`, `goToRightLocator()`, `setLoopRegion(start,end)`, and `clearLoopRegion()`.
+The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `setRange(start,end)`, `clearRange()`, `setLocators(left,right)`, `clearLocators()`, `goToLeftLocator()`, `goToRightLocator()`, `setLoopRegion(start,end)`, and `clearLoopRegion()`.
 
 `followPlayback` is opt-in. When enabled and the user is zoomed in, playback shifts the visible viewport once the playhead leaves the configured edge margin. `edgeFraction` defaults to `0.18` and is clamped to a practical range.
 
-`rangeSelection` controls drag-to-select range gestures. Existing ranges can be edited by dragging either edge or moved by dragging inside the range. `loopPlayback` controls whether playback loops the selected/programmatic range. They are independent so hosts can use selection as an analysis range without changing transport behavior.
+`rangeSelection` controls drag-to-select range gestures. Ranges can be controlled with `range`, initialized with `defaultRange`, or changed through the imperative ref. Existing ranges can be edited by dragging either edge or moved by dragging inside the range. `loopPlayback` controls whether playback loops the selected/programmatic range. They are independent so hosts can use selection as an analysis range without changing transport behavior.
 
 ## Locators
 

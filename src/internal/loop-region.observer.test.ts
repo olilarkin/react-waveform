@@ -91,4 +91,12 @@ describe("createLoopRegion observer", () => {
         expect(observer.onCleared).toHaveBeenCalledTimes(1);
         expect(clearLoopRegion).toHaveBeenCalled();
     });
+
+    it("can update display without notifying observers", () => {
+        const { lr, observer } = setup(100);
+        lr.setRegion(10, 20, false);
+        lr.clearRegion(false);
+        expect(observer.onCommit).not.toHaveBeenCalled();
+        expect(observer.onCleared).not.toHaveBeenCalled();
+    });
 });
