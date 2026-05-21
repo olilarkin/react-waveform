@@ -100,11 +100,11 @@ export function AudioInspector() {
 - `onMetricsChange(metrics)`
 - `onError(error)`
 
-The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `zoomIn()`, `zoomOut()`, `resetZoom()`, `setRange(start,end)`, `clearRange()`, `setLocators(left,right)`, `clearLocators()`, `goToLeftLocator()`, `goToRightLocator()`, `setLoopRegion(start,end)`, and `clearLoopRegion()`.
+The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `zoomIn()`, `zoomOut()`, `resetZoom()`, `setRange(start,end)`, `setRangeNormalized(start,end)`, `setRangeCenterSpan(centerSeconds,spanSeconds)`, `clearRange()`, `setLocators(left,right)`, `clearLocators()`, `goToLeftLocator()`, `goToRightLocator()`, `setLoopRegion(start,end)`, and `clearLoopRegion()`.
 
 `followPlayback` is opt-in. When enabled and the user is zoomed in, playback shifts the visible viewport once the playhead leaves the configured edge margin. It is suppressed while the user interacts with the timeline and resumes after `resumeDelayMs`, which defaults to `250`. `edgeFraction` defaults to `0.18` and is clamped to a practical range.
 
-`rangeSelection` controls drag-to-select range gestures. Ranges can be controlled with `range`, initialized with `defaultRange`, or changed through the imperative ref. Existing ranges can be edited by dragging either edge or moved by dragging inside the range. `loopPlayback` controls whether playback loops the selected/programmatic range. They are independent so hosts can use selection as an analysis range without changing transport behavior.
+`rangeSelection` controls drag-to-select range gestures. Ranges can be controlled with `range`, initialized with `defaultRange`, or changed through the imperative ref. Use `setRangeNormalized(start,end)` for `0..1` file positions and `setRangeCenterSpan(centerSeconds,spanSeconds)` for centered selections. Existing ranges can be edited by dragging either edge or moved by dragging inside the range. `loopPlayback` controls whether playback loops the selected/programmatic range. They are independent so hosts can use selection as an analysis range without changing transport behavior.
 
 ## Locators
 

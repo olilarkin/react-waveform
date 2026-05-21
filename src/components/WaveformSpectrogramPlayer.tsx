@@ -112,6 +112,8 @@ export type WaveformSpectrogramPlayerHandle = {
     goToLeftLocator(): void;
     goToRightLocator(): void;
     setRange(startSeconds: number, endSeconds: number): void;
+    setRangeNormalized(start: number, end: number): void;
+    setRangeCenterSpan(centerSeconds: number, spanSeconds: number): void;
     clearRange(): void;
     setLoopRegion(startSeconds: number, endSeconds: number): void;
     clearLoopRegion(): void;
@@ -223,6 +225,19 @@ export const WaveformSpectrogramPlayer = forwardRef<
         onRegionChange?.(nextRange);
     };
 
+    const applyRange = (nextRange: NonNullable<WaveformRangeSelection>) => {
+        if (playerRef.current) {
+            playerRef.current.loopRegion.setRegion(nextRange.startSeconds, nextRange.endSeconds);
+        } else {
+            commitRange(nextRange);
+        }
+    };
+
+    const currentDuration = () => {
+        const d = playerRef.current?.audio.duration ?? duration;
+        return Number.isFinite(d) && d > 0 ? d : null;
+    };
+
     activeRangeRef.current = activeRange;
 
     const commitLocators = (nextLocators: WaveformLocators) => {
@@ -262,12 +277,17 @@ export const WaveformSpectrogramPlayer = forwardRef<
             }
         },
         setRange: (startSeconds, endSeconds) => {
-            const nextRange = normalizeRange(startSeconds, endSeconds);
-            if (playerRef.current) {
-                playerRef.current.loopRegion.setRegion(nextRange.startSeconds, nextRange.endSeconds);
-            } else {
-                commitRange(nextRange);
-            }
+            applyRange(normalizeRange(startSeconds, endSeconds));
+        },
+        setRangeNormalized: (start, end) => {
+            const d = currentDuration();
+            if (d === null) return;
+            applyRange(normalizeRange(clamp01(start) * d, clamp01(end) * d));
+        },
+        setRangeCenterSpan: (centerSeconds, spanSeconds) => {
+            const d = currentDuration();
+            if (d === null) return;
+            applyRange(normalizeRangeCenterSpan(centerSeconds, spanSeconds, d));
         },
         clearRange: () => {
             if (playerRef.current) {
@@ -277,12 +297,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
             }
         },
         setLoopRegion: (startSeconds, endSeconds) => {
-            const nextRange = normalizeRange(startSeconds, endSeconds);
-            if (playerRef.current) {
-                playerRef.current.loopRegion.setRegion(nextRange.startSeconds, nextRange.endSeconds);
-            } else {
-                commitRange(nextRange);
-            }
+            applyRange(normalizeRange(startSeconds, endSeconds));
         },
         clearLoopRegion: () => {
             if (playerRef.current) {
@@ -291,7 +306,15 @@ export const WaveformSpectrogramPlayer = forwardRef<
                 commitRange(null);
             }
         },
-    }), [activeLocators, locators, onLocatorsChange, onRangeChange, onRegionChange, range]);
+    }), [
+        activeLocators,
+        duration,
+        locators,
+        onLocatorsChange,
+        onRangeChange,
+        onRegionChange,
+        range,
+    ]);
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
@@ -761,6 +784,25 @@ function normalizeRange(
     return start <= end
         ? { startSeconds: start, endSeconds: end }
         : { startSeconds: end, endSeconds: start };
+}
+
+function normalizeRangeCenterSpan(
+    centerSeconds: number,
+    spanSeconds: number,
+    duration: number,
+): NonNullable<WaveformRangeSelection> {
+    const span = clamp(Number.isFinite(spanSeconds) ? spanSeconds : 0, 0, duration);
+    const center = Number.isFinite(centerSeconds) ? centerSeconds : 0;
+    const start = clamp(center - span / 2, 0, duration - span);
+    return normalizeRange(start, start + span);
+}
+
+function clamp01(value: number): number {
+    return clamp(Number.isFinite(value) ? value : 0, 0, 1);
+}
+
+function clamp(value: number, min: number, max: number): number {
+    return Math.max(min, Math.min(max, value));
 }
 
 function rangeKey(range: WaveformRangeSelection): string {

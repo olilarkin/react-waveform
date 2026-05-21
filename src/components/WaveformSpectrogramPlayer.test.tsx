@@ -165,6 +165,8 @@ test("loads source and exposes imperative controls", async () => {
     ref.current?.zoomOut();
     ref.current?.resetZoom();
     ref.current?.setLoopRegion(1, 2);
+    ref.current?.setRangeNormalized(0.2, 0.4);
+    ref.current?.setRangeCenterSpan(6, 2);
     ref.current?.clearLoopRegion();
 
     expect(play).toHaveBeenCalled();
@@ -174,6 +176,8 @@ test("loads source and exposes imperative controls", async () => {
     expect(resetZoom).toHaveBeenCalled();
     expect(mockAudio.currentTime).toBe(3);
     expect(setRegion).toHaveBeenCalledWith(1, 2);
+    expect(setRegion).toHaveBeenCalledWith(2.5, 5);
+    expect(setRegion).toHaveBeenCalledWith(5, 7);
     expect(clearRegion).toHaveBeenCalled();
 });
 
