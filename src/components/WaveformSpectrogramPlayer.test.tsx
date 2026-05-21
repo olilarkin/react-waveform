@@ -10,6 +10,9 @@ import {
 const destroy = vi.fn();
 const play = vi.fn(async () => undefined);
 const pause = vi.fn();
+const zoomIn = vi.fn();
+const zoomOut = vi.fn();
+const resetZoom = vi.fn();
 const setRegion = vi.fn();
 const clearRegion = vi.fn();
 const getRegion = vi.fn(() => null);
@@ -54,6 +57,9 @@ vi.mock("../internal/player", () => ({
             destroy,
             audio: mockAudio,
             worker: {},
+            zoomIn,
+            zoomOut,
+            resetZoom,
             loopRegion: {
                 setRegion,
                 clearRegion,
@@ -67,6 +73,9 @@ beforeEach(() => {
     destroy.mockClear();
     play.mockClear();
     pause.mockClear();
+    zoomIn.mockClear();
+    zoomOut.mockClear();
+    resetZoom.mockClear();
     setRegion.mockClear();
     clearRegion.mockClear();
     getRegion.mockClear();
@@ -149,11 +158,17 @@ test("loads source and exposes imperative controls", async () => {
     await ref.current?.play();
     ref.current?.pause();
     ref.current?.seek(3);
+    ref.current?.zoomIn();
+    ref.current?.zoomOut();
+    ref.current?.resetZoom();
     ref.current?.setLoopRegion(1, 2);
     ref.current?.clearLoopRegion();
 
     expect(play).toHaveBeenCalled();
     expect(pause).toHaveBeenCalled();
+    expect(zoomIn).toHaveBeenCalled();
+    expect(zoomOut).toHaveBeenCalled();
+    expect(resetZoom).toHaveBeenCalled();
     expect(mockAudio.currentTime).toBe(3);
     expect(setRegion).toHaveBeenCalledWith(1, 2);
     expect(clearRegion).toHaveBeenCalled();

@@ -138,6 +138,55 @@ describe("createSeekBar wheel zoom", () => {
         seekBar.destroy();
     });
 
+    it("supports programmatic zoom centered on the playhead", async () => {
+        const audio = new EventTarget() as WebAudioPlayer;
+        Object.assign(audio, {
+            duration: 10,
+            currentTime: 5,
+            paused: true,
+            readyState: 1,
+            error: null,
+            loop: false,
+            pause: vi.fn(),
+            play: vi.fn(),
+            destroy: vi.fn(),
+            setLoopRegion: vi.fn(),
+            clearLoopRegion: vi.fn(),
+        });
+        const seekBarEl = document.createElement("div");
+        const loopRegion: LoopRegion = {
+            setPreview: vi.fn(),
+            setPreviewSeconds: vi.fn(),
+            setRegion: vi.fn(),
+            getRegion: vi.fn(() => null),
+            setViewport: vi.fn(),
+            clearRegion: vi.fn(),
+            destroy: vi.fn(),
+        };
+        const onViewport = vi.fn();
+        const seekBar = createSeekBar(
+            audio,
+            seekBarEl,
+            loopRegion,
+            undefined,
+            {},
+            onViewport,
+        );
+        seekBar.setSampleRate(100);
+        seekBar.zoomAtPlayhead(1.2);
+
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const viewport = onViewport.mock.calls.at(-1)?.[0];
+        expect(viewport.startSample).toBeGreaterThan(0);
+        expect(viewport.endSample).toBeLessThan(1000);
+        expect(viewport.endSample - viewport.startSample).toBeLessThan(1000);
+
+        seekBar.resetViewport();
+        expect(seekBarEl.dataset.zoomed).toBe("false");
+
+        seekBar.destroy();
+    });
+
     it("moves an existing range when dragging inside it", () => {
         const audio = new EventTarget() as WebAudioPlayer;
         Object.assign(audio, {

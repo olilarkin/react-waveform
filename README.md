@@ -98,7 +98,7 @@ export function AudioInspector() {
 - `onMetricsChange(metrics)`
 - `onError(error)`
 
-The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `setRange(start,end)`, `clearRange()`, `setLocators(left,right)`, `clearLocators()`, `goToLeftLocator()`, `goToRightLocator()`, `setLoopRegion(start,end)`, and `clearLoopRegion()`.
+The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `zoomIn()`, `zoomOut()`, `resetZoom()`, `setRange(start,end)`, `clearRange()`, `setLocators(left,right)`, `clearLocators()`, `goToLeftLocator()`, `goToRightLocator()`, `setLoopRegion(start,end)`, and `clearLoopRegion()`.
 
 `followPlayback` is opt-in. When enabled and the user is zoomed in, playback shifts the visible viewport once the playhead leaves the configured edge margin. `edgeFraction` defaults to `0.18` and is clamped to a practical range.
 

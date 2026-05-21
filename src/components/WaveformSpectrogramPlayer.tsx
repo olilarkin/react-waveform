@@ -98,6 +98,9 @@ export type WaveformSpectrogramPlayerHandle = {
     play(): Promise<void>;
     pause(): void;
     seek(seconds: number): void;
+    zoomIn(): void;
+    zoomOut(): void;
+    resetZoom(): void;
     setLocators(leftSeconds: number, rightSeconds: number): void;
     clearLocators(): void;
     goToLeftLocator(): void;
@@ -220,6 +223,15 @@ export const WaveformSpectrogramPlayer = forwardRef<
         pause: () => playerRef.current?.audio.pause(),
         seek: (seconds) => {
             if (playerRef.current) playerRef.current.audio.currentTime = seconds;
+        },
+        zoomIn: () => {
+            playerRef.current?.zoomIn();
+        },
+        zoomOut: () => {
+            playerRef.current?.zoomOut();
+        },
+        resetZoom: () => {
+            playerRef.current?.resetZoom();
         },
         setLocators: (leftSeconds, rightSeconds) => {
             commitLocators(normalizeLocators(leftSeconds, rightSeconds));

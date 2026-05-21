@@ -16,6 +16,8 @@ import {
 export type SeekBar = {
     setSampleRate(sampleRate: number): void;
     setViewport(viewport: TimelineViewport): void;
+    zoomAtProgress(progress: number, scale: number): void;
+    zoomAtPlayhead(scale: number): void;
     resetViewport(): void;
     destroy(): void;
 };
@@ -391,12 +393,26 @@ export function createSeekBar(
         const anchor = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
         const delta = e.deltaY;
         const scale = Math.exp(-delta * 0.0025);
-        let next = zoomViewportAtRatio(active, anchor, scale);
+        applyZoomAtProgress(anchor, scale, "live");
+    };
+
+    const applyZoomAtProgress = (
+        progress: number,
+        scale: number,
+        interaction: ViewportInteraction = "settled",
+    ) => {
+        const active = ensureViewport();
+        if (!active) return;
+        let next = zoomViewportAtRatio(active, progress, scale);
         const nextSpan = next.endSample - next.startSample;
         if (nextSpan >= next.totalSamples * FULL_VIEW_SNAP_FRACTION) {
             next = fullViewport(next.sampleRate, next.totalSamples);
         }
-        publishViewport(next, "live");
+        publishViewport(next, interaction);
+    };
+
+    const zoomAtPlayhead = (scale: number) => {
+        applyZoomAtProgress(secondsToVisibleProgress(audio.currentTime), scale, "settled");
     };
 
     const resetViewport = () => {
@@ -433,6 +449,10 @@ export function createSeekBar(
         setViewport(nextViewport) {
             publishViewport(nextViewport, "settled");
         },
+        zoomAtProgress(progress, scale) {
+            applyZoomAtProgress(progress, scale);
+        },
+        zoomAtPlayhead,
         resetViewport,
         destroy() {
             stopRaf();

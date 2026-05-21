@@ -24,6 +24,9 @@ export type Player = {
     audio: WebAudioPlayer;
     worker: AnalysisWorker;
     loopRegion: LoopRegion;
+    zoomIn(): void;
+    zoomOut(): void;
+    resetZoom(): void;
 };
 
 export type PlayerPositionSamples = {
@@ -235,6 +238,15 @@ export async function createPlayer(
         audio,
         worker: waveform.worker,
         loopRegion,
+        zoomIn() {
+            seekBar.zoomAtPlayhead(1.2);
+        },
+        zoomOut() {
+            seekBar.zoomAtPlayhead(1 / 1.2);
+        },
+        resetZoom() {
+            seekBar.resetViewport();
+        },
         destroy() {
             // Tear down render layers (which may still hold the blob) before
             // the audio detaches and the URL is revoked.
