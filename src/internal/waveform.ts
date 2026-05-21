@@ -7,6 +7,7 @@ import { getTheme, subscribeTheme } from "./theme";
 import type { ChunkStore } from "./chunk-store";
 import type { ChunkBus, ChunkEvent } from "./chunk-bus";
 import type { ChunkLoader } from "./chunk-loader";
+import type { ViewportInteraction } from "./seek-bar";
 import {
     createAnalysisCacheStore,
     estimateSpectrogramBytes,
@@ -20,7 +21,10 @@ import type { TimelineViewport } from "./viewport";
 export type Waveform = {
     destroy(): void;
     worker: AnalysisWorker;
-    setViewport(viewport: TimelineViewport): void;
+    setViewport(
+        viewport: TimelineViewport,
+        interaction?: ViewportInteraction,
+    ): void;
 };
 
 export async function createWaveform(
@@ -70,10 +74,14 @@ export async function createWaveform(
     if (cacheStore && cacheKey) {
         const entry = await cacheStore.load(cacheKey);
         if (entry?.waveform || entry?.spectrogram) {
+            const spectrogram = entry.spectrogram &&
+                entry.spectrogram.decodedCols >= entry.spectrogram.totalCols * 0.98
+                ? entry.spectrogram
+                : undefined;
             worker.postMessage({
                 type: "hydrate-analysis",
                 waveform: entry.waveform,
-                spectrogram: entry.spectrogram,
+                spectrogram,
             });
         }
     }
@@ -163,8 +171,8 @@ export async function createWaveform(
 
     return {
         worker,
-        setViewport(viewport) {
-            worker.postMessage({ type: "viewport", viewport });
+        setViewport(viewport, interaction = "settled") {
+            worker.postMessage({ type: "viewport", viewport, interaction });
         },
         destroy() {
             ro.disconnect();

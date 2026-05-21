@@ -109,7 +109,7 @@ export async function createPlayer(
         loopRegion,
         timeDisplay.update,
         { loopSelection: options.loopSelection },
-        (viewport) => waveform.setViewport(viewport),
+        (viewport, interaction) => waveform.setViewport(viewport, interaction),
     );
     const metrics: Metrics = createMetrics(waveform.worker, seekBarEl, audio);
     const spectrogram: Spectrogram = createSpectrogram(waveform.worker, spectrogramWrapEl);
@@ -179,6 +179,7 @@ export async function createPlayer(
         } else if (data.type === "done" && data.reason === "unsupported") {
             observer?.onDecodeError?.("unsupported");
         } else if (data.type === "done") {
+            seekBar.resetViewport();
             observer?.onAnalysisDone?.();
         }
     };

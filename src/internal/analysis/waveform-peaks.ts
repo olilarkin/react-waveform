@@ -11,6 +11,7 @@ import {
     type SerializedWaveformPyramid,
 } from "./waveform-pyramid";
 import type { TimelineViewport } from "../viewport";
+import type { ViewportInteraction } from "./driver";
 
 const BASE_SAMPLES_PER_BUCKET = 32;
 const REDRAW_INTERVAL_MS = 100;
@@ -33,6 +34,7 @@ export class WaveformPeaksAnalyzer implements Analyzer {
     private dpr = 1;
     private durationSeconds: number | null = null;
     private viewport: TimelineViewport | null = null;
+    private viewportInteraction: ViewportInteraction = "settled";
     private lastRedrawAt = 0;
     private palette: WaveformPalette = waveformPalette("light");
 
@@ -98,8 +100,12 @@ export class WaveformPeaksAnalyzer implements Analyzer {
         this.redraw();
     }
 
-    setViewport(viewport: TimelineViewport): void {
+    setViewport(
+        viewport: TimelineViewport,
+        interaction: ViewportInteraction = "settled",
+    ): void {
         this.viewport = viewport;
+        this.viewportInteraction = interaction;
         this.redraw();
     }
 
@@ -200,6 +206,7 @@ export class WaveformPeaksAnalyzer implements Analyzer {
         ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
         if (
             samplesPerPixel <= LINE_RENDER_SAMPLES_PER_PIXEL &&
+            this.viewportInteraction === "settled" &&
             span <= MAX_SAMPLE_POINTS &&
             this.sampleChannels.length > 0
         ) {

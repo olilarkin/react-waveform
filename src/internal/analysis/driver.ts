@@ -40,7 +40,12 @@ export type ChunkMsg = {
 };
 
 export type ThemeMsg = { type: "theme"; theme: "light" | "dark" };
-export type ViewportMsg = { type: "viewport"; viewport: TimelineViewport };
+export type ViewportInteraction = "live" | "settled";
+export type ViewportMsg = {
+    type: "viewport";
+    viewport: TimelineViewport;
+    interaction?: ViewportInteraction;
+};
 export type HydrateWaveformMsg = {
     type: "hydrate-analysis";
     waveform?: SerializedWaveformPyramid;
@@ -239,8 +244,8 @@ export function createAnalysisDriver(opts: {
                 waveform.setTheme(msg.theme);
                 break;
             case "viewport":
-                waveform.setViewport(msg.viewport);
-                spectrogram.setViewport(msg.viewport);
+                waveform.setViewport(msg.viewport, msg.interaction ?? "settled");
+                spectrogram.setViewport(msg.viewport, msg.interaction ?? "settled");
                 break;
             case "hydrate-analysis":
                 if (msg.waveform) waveform.hydrate(msg.waveform);

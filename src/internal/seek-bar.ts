@@ -14,8 +14,11 @@ import {
 export type SeekBar = {
     setSampleRate(sampleRate: number): void;
     setViewport(viewport: TimelineViewport): void;
+    resetViewport(): void;
     destroy(): void;
 };
+
+export type ViewportInteraction = "live" | "settled";
 
 const LOOP_DRAG_PX = 4;
 const FULL_VIEW_SNAP_FRACTION = 0.98;
@@ -34,7 +37,10 @@ export function createSeekBar(
     loopRegion: LoopRegion,
     onProgress?: (progress: number) => void,
     options: { loopSelection?: boolean } = {},
-    onViewportChange?: (viewport: TimelineViewport) => void,
+    onViewportChange?: (
+        viewport: TimelineViewport,
+        interaction: ViewportInteraction,
+    ) => void,
 ): SeekBar {
     const loopSelection = options.loopSelection !== false;
     let rafId = 0;
@@ -47,13 +53,34 @@ export function createSeekBar(
     let viewport: TimelineViewport | null = null;
     let pendingViewportRaf = 0;
     let pendingViewport: TimelineViewport | null = null;
+    let pendingSettledTimer = 0;
 
     const setProgress = (p: number) => {
         seekBarEl.style.setProperty("--progress", String(p));
         onProgress?.(p);
     };
 
-    const publishViewport = (next: TimelineViewport) => {
+    const postViewport = (
+        next: TimelineViewport,
+        interaction: ViewportInteraction,
+    ) => {
+        onViewportChange?.(next, interaction);
+    };
+
+    const scheduleSettledViewport = (next: TimelineViewport) => {
+        if (pendingSettledTimer !== 0) {
+            clearTimeout(pendingSettledTimer);
+        }
+        pendingSettledTimer = window.setTimeout(() => {
+            pendingSettledTimer = 0;
+            postViewport(next, "settled");
+        }, 160);
+    };
+
+    const publishViewport = (
+        next: TimelineViewport,
+        interaction: ViewportInteraction = "settled",
+    ) => {
         if (
             viewport &&
             viewport.startSample === next.startSample &&
@@ -73,7 +100,10 @@ export function createSeekBar(
             pendingViewportRaf = 0;
             const v = pendingViewport;
             pendingViewport = null;
-            if (v) onViewportChange?.(v);
+            if (v) {
+                postViewport(v, interaction);
+                if (interaction === "live") scheduleSettledViewport(v);
+            }
         });
     };
 
@@ -85,7 +115,7 @@ export function createSeekBar(
             const next = fullViewport(sampleRate, totalSamples);
             viewport = next;
             loopRegion.setViewport(next);
-            onViewportChange?.(next);
+            postViewport(next, "settled");
         }
         return viewport;
     };
@@ -223,7 +253,18 @@ export function createSeekBar(
         if (nextSpan >= next.totalSamples * FULL_VIEW_SNAP_FRACTION) {
             next = fullViewport(next.sampleRate, next.totalSamples);
         }
-        publishViewport(next);
+        publishViewport(next, "live");
+    };
+
+    const resetViewport = () => {
+        const active = ensureViewport();
+        if (!active) return;
+        publishViewport(fullViewport(active.sampleRate, active.totalSamples), "settled");
+    };
+
+    const onDoubleClick = (e: MouseEvent) => {
+        if (isPlayPauseTarget(e.target)) return;
+        resetViewport();
     };
 
     audio.addEventListener("play", onPlay);
@@ -234,6 +275,7 @@ export function createSeekBar(
     seekBarEl.addEventListener("pointerup", onPointerUpOrCancel);
     seekBarEl.addEventListener("pointercancel", onPointerUpOrCancel);
     seekBarEl.addEventListener("wheel", onWheel, { passive: false });
+    seekBarEl.addEventListener("dblclick", onDoubleClick);
 
     setProgress(0);
 
@@ -246,13 +288,18 @@ export function createSeekBar(
             }
         },
         setViewport(nextViewport) {
-            publishViewport(nextViewport);
+            publishViewport(nextViewport, "settled");
         },
+        resetViewport,
         destroy() {
             stopRaf();
             if (pendingViewportRaf !== 0) {
                 cancelAnimationFrame(pendingViewportRaf);
                 pendingViewportRaf = 0;
+            }
+            if (pendingSettledTimer !== 0) {
+                clearTimeout(pendingSettledTimer);
+                pendingSettledTimer = 0;
             }
             pendingViewport = null;
             gestureState = "idle";
@@ -265,6 +312,7 @@ export function createSeekBar(
             seekBarEl.removeEventListener("pointerup", onPointerUpOrCancel);
             seekBarEl.removeEventListener("pointercancel", onPointerUpOrCancel);
             seekBarEl.removeEventListener("wheel", onWheel);
+            seekBarEl.removeEventListener("dblclick", onDoubleClick);
             setProgress(0);
         },
     };
