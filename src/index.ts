@@ -2,6 +2,8 @@ export {
     WaveformSpectrogramPlayer,
     type AudioSourceInput,
     type AudioSourceMetadata,
+    type WaveformLocatorOptions,
+    type WaveformLocators,
     type WaveformMarker,
     type WaveformMarkerLane,
     type WaveformMarkerLayer,

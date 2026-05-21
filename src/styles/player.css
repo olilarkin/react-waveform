@@ -239,6 +239,7 @@
 .wr-seek-bar:not([data-visuals-ready="true"]) #waveform,
 .wr-seek-bar:not([data-visuals-ready="true"]) #spectrogram-wrap,
 .wr-seek-bar:not([data-visuals-ready="true"]) #playhead,
+.wr-seek-bar:not([data-visuals-ready="true"]) .wr-locators,
 .wr-seek-bar:not([data-visuals-ready="true"]) .wr-marker-layers,
 .wr-seek-bar:not([data-visuals-ready="true"]) #loop-region,
 .wr-seek-bar:not([data-visuals-ready="true"]) #stats-sample,
@@ -337,14 +338,63 @@
 }
 
 .wr-marker-layers,
+.wr-locators,
 .wr-marker-layer {
     position: absolute;
     inset: 0;
     pointer-events: none;
 }
 
+.wr-locators {
+    --wr-locator-color: var(--wr-accent);
+    z-index: 2;
+}
+
 .wr-marker-layers {
     z-index: 2;
+}
+
+.wr-locator {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 2px solid var(--wr-locator-color);
+    color: var(--wr-locator-color);
+}
+
+.wr-locator::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -5px;
+    width: 10px;
+    height: 10px;
+    background: currentColor;
+}
+
+.wr-locator-left::before {
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.wr-locator-right::before {
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.wr-locator-label {
+    position: absolute;
+    top: 10px;
+    left: 5px;
+    font-size: 10px;
+    line-height: 1;
+    font-family: var(--wr-font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+    color: currentColor;
+    text-shadow: 0 1px 2px #000;
+}
+
+.wr-locator-right .wr-locator-label {
+    left: auto;
+    right: 5px;
 }
 
 .wr-marker-layer {

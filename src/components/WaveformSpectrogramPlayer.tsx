@@ -81,10 +81,25 @@ export type WaveformPlayheadFollowOptions = {
     edgeFraction?: number;
 };
 
+export type WaveformLocators = {
+    leftSeconds: number;
+    rightSeconds: number;
+} | null;
+
+export type WaveformLocatorOptions = {
+    enabled?: boolean;
+    color?: string;
+    showLabels?: boolean;
+};
+
 export type WaveformSpectrogramPlayerHandle = {
     play(): Promise<void>;
     pause(): void;
     seek(seconds: number): void;
+    setLocators(leftSeconds: number, rightSeconds: number): void;
+    clearLocators(): void;
+    goToLeftLocator(): void;
+    goToRightLocator(): void;
     setLoopRegion(startSeconds: number, endSeconds: number): void;
     clearLoopRegion(): void;
 };
@@ -98,12 +113,16 @@ export type WaveformSpectrogramPlayerProps = {
     analysisCache?: AnalysisCacheOptions;
     followPlayback?: boolean | WaveformPlayheadFollowOptions;
     markerLayers?: WaveformMarkerLayer[];
+    locators?: WaveformLocators;
+    defaultLocators?: WaveformLocators;
+    locatorControls?: boolean | WaveformLocatorOptions;
     className?: string;
     style?: CSSProperties;
     onReady?(info: WaveformSpectrogramReadyInfo): void;
     onPlaybackChange?(playing: boolean): void;
     onPositionChange?(position: WaveformSpectrogramPosition): void;
     onRegionChange?(region: WaveformSpectrogramRegion): void;
+    onLocatorsChange?(locators: WaveformLocators): void;
     onMetricsChange?(metrics: LiveMetrics): void;
     onError?(error: WaveformSpectrogramError): void;
 };
@@ -123,12 +142,16 @@ export const WaveformSpectrogramPlayer = forwardRef<
         analysisCache = true,
         followPlayback = false,
         markerLayers = [],
+        locators,
+        defaultLocators = null,
+        locatorControls = false,
         className,
         style,
         onReady,
         onPlaybackChange,
         onPositionChange,
         onRegionChange,
+        onLocatorsChange,
         onMetricsChange,
         onError,
     },
@@ -154,6 +177,14 @@ export const WaveformSpectrogramPlayer = forwardRef<
     const [analysisReady, setAnalysisReady] = useState(false);
     const [viewport, setViewport] = useState<TimelineViewport | null>(null);
     const [sampleRate, setSampleRate] = useState(1);
+    const [internalLocators, setInternalLocators] = useState<WaveformLocators>(defaultLocators);
+    const activeLocators = locators === undefined ? internalLocators : locators;
+    const locatorOptions = normalizeLocatorOptions(locatorControls);
+
+    const commitLocators = (nextLocators: WaveformLocators) => {
+        if (locators === undefined) setInternalLocators(nextLocators);
+        onLocatorsChange?.(nextLocators);
+    };
 
     useImperativeHandle(ref, () => ({
         play: () => playerRef.current?.audio.play() ?? Promise.resolve(),
@@ -161,13 +192,29 @@ export const WaveformSpectrogramPlayer = forwardRef<
         seek: (seconds) => {
             if (playerRef.current) playerRef.current.audio.currentTime = seconds;
         },
+        setLocators: (leftSeconds, rightSeconds) => {
+            commitLocators(normalizeLocators(leftSeconds, rightSeconds));
+        },
+        clearLocators: () => {
+            commitLocators(null);
+        },
+        goToLeftLocator: () => {
+            if (playerRef.current && activeLocators) {
+                playerRef.current.audio.currentTime = activeLocators.leftSeconds;
+            }
+        },
+        goToRightLocator: () => {
+            if (playerRef.current && activeLocators) {
+                playerRef.current.audio.currentTime = activeLocators.rightSeconds;
+            }
+        },
         setLoopRegion: (startSeconds, endSeconds) => {
             playerRef.current?.loopRegion.setRegion(startSeconds, endSeconds);
         },
         clearLoopRegion: () => {
             playerRef.current?.loopRegion.clearRegion();
         },
-    }), []);
+    }), [activeLocators, locators, onLocatorsChange]);
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
@@ -371,6 +418,10 @@ export const WaveformSpectrogramPlayer = forwardRef<
         () => mapMarkerLayers(markerLayers, duration, sampleRate, viewport),
         [markerLayers, duration, sampleRate, viewport],
     );
+    const renderedLocators = useMemo(
+        () => mapLocators(activeLocators, duration, sampleRate, viewport),
+        [activeLocators, duration, sampleRate, viewport],
+    );
 
     return (
         <div ref={rootRef} className={rootClassName} style={style} data-loading={loading || undefined}>
@@ -452,6 +503,32 @@ export const WaveformSpectrogramPlayer = forwardRef<
                     <canvas id="spectrogram" />
                 </div>
                 <div id="playhead" />
+                {locatorOptions.enabled && renderedLocators ? (
+                    <div
+                        className="wr-locators"
+                        aria-hidden="true"
+                        style={{
+                            "--wr-locator-color": locatorOptions.color,
+                        } as CSSProperties}
+                    >
+                        <div
+                            className="wr-locator wr-locator-left"
+                            style={{ left: `${renderedLocators.leftProgress * 100}%` }}
+                        >
+                            {locatorOptions.showLabels ? (
+                                <span className="wr-locator-label">L</span>
+                            ) : null}
+                        </div>
+                        <div
+                            className="wr-locator wr-locator-right"
+                            style={{ left: `${renderedLocators.rightProgress * 100}%` }}
+                        >
+                            {locatorOptions.showLabels ? (
+                                <span className="wr-locator-label">R</span>
+                            ) : null}
+                        </div>
+                    </div>
+                ) : null}
                 {renderedMarkerLayers.length > 0 ? (
                     <div className="wr-marker-layers" aria-hidden="true">
                         {renderedMarkerLayers.map((layer) => (
@@ -524,6 +601,86 @@ type RenderedMarker = {
     color: string;
     lane: WaveformMarkerLane;
 };
+
+type RenderedLocators = {
+    leftProgress: number;
+    rightProgress: number;
+};
+
+type NormalizedLocatorOptions = {
+    enabled: boolean;
+    color: string;
+    showLabels: boolean;
+};
+
+function normalizeLocatorOptions(
+    options: boolean | WaveformLocatorOptions | undefined,
+): NormalizedLocatorOptions {
+    if (options === true) {
+        return {
+            enabled: true,
+            color: "var(--wr-accent)",
+            showLabels: true,
+        };
+    }
+    if (typeof options === "object" && options !== null) {
+        return {
+            enabled: options.enabled !== false,
+            color: options.color ?? "var(--wr-accent)",
+            showLabels: options.showLabels !== false,
+        };
+    }
+    return {
+        enabled: false,
+        color: "var(--wr-accent)",
+        showLabels: true,
+    };
+}
+
+function normalizeLocators(
+    leftSeconds: number,
+    rightSeconds: number,
+): NonNullable<WaveformLocators> {
+    const left = Number.isFinite(leftSeconds) ? Math.max(0, leftSeconds) : 0;
+    const right = Number.isFinite(rightSeconds) ? Math.max(0, rightSeconds) : 0;
+    return left <= right
+        ? { leftSeconds: left, rightSeconds: right }
+        : { leftSeconds: right, rightSeconds: left };
+}
+
+function mapLocators(
+    locators: WaveformLocators,
+    duration: number,
+    sampleRate: number,
+    viewport: TimelineViewport | null,
+): RenderedLocators | null {
+    if (!locators) return null;
+    if (!viewport && Number.isFinite(duration) && duration > 0) {
+        const leftProgress = Math.max(0, locators.leftSeconds) / duration;
+        const rightProgress = Math.max(0, locators.rightSeconds) / duration;
+        if (rightProgress < 0 || leftProgress > 1) return null;
+        return {
+            leftProgress: Math.max(0, Math.min(1, leftProgress)),
+            rightProgress: Math.max(0, Math.min(1, rightProgress)),
+        };
+    }
+    const activeViewport =
+        viewport ??
+        (Number.isFinite(duration) && duration > 0
+            ? fullViewport(sampleRate, Math.max(1, Math.round(duration * sampleRate)))
+            : null);
+    if (!activeViewport) return null;
+    const span = viewportSpan(activeViewport);
+    const leftSample = Math.max(0, locators.leftSeconds) * activeViewport.sampleRate;
+    const rightSample = Math.max(0, locators.rightSeconds) * activeViewport.sampleRate;
+    const leftProgress = (leftSample - activeViewport.startSample) / span;
+    const rightProgress = (rightSample - activeViewport.startSample) / span;
+    if (rightProgress < 0 || leftProgress > 1) return null;
+    return {
+        leftProgress: Math.max(0, Math.min(1, leftProgress)),
+        rightProgress: Math.max(0, Math.min(1, rightProgress)),
+    };
+}
 
 function mapMarkerLayers(
     layers: WaveformMarkerLayer[],

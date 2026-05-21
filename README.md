@@ -45,6 +45,8 @@ export function AudioInspector() {
         metadata={{ name: file?.name }}
         loopSelection
         followPlayback={{ enabled: true, edgeFraction: 0.18 }}
+        locatorControls
+        defaultLocators={{ leftSeconds: 4, rightSeconds: 12 }}
         markerLayers={[
           {
             id: "beats",
@@ -76,18 +78,40 @@ export function AudioInspector() {
 - `autoPlay?: boolean` defaults to `false`
 - `followPlayback?: boolean | { enabled?: boolean; edgeFraction?: number }` defaults to `false`
 - `markerLayers?: WaveformMarkerLayer[]` defaults to `[]`
+- `locators?: { leftSeconds: number; rightSeconds: number } | null`
+- `defaultLocators?: { leftSeconds: number; rightSeconds: number } | null`
+- `locatorControls?: boolean | { enabled?: boolean; color?: string; showLabels?: boolean }` defaults to `false`
 - `className?: string`
 - `style?: React.CSSProperties`
 - `onReady(info)`
 - `onPlaybackChange(playing)`
 - `onPositionChange(position)`
 - `onRegionChange(region)`
+- `onLocatorsChange(locators)`
 - `onMetricsChange(metrics)`
 - `onError(error)`
 
-The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `setLoopRegion(start,end)`, and `clearLoopRegion()`.
+The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `setLocators(left,right)`, `clearLocators()`, `goToLeftLocator()`, `goToRightLocator()`, `setLoopRegion(start,end)`, and `clearLoopRegion()`.
 
 `followPlayback` is opt-in. When enabled and the user is zoomed in, playback shifts the visible viewport once the playhead leaves the configured edge margin. `edgeFraction` defaults to `0.18` and is clamped to a practical range.
+
+## Locators
+
+`locatorControls` is opt-in. Locators can be controlled by the host with `locators`, initialized with `defaultLocators`, or changed through the imperative ref. The locator overlay is clipped and remapped through zoom like markers and the playhead.
+
+```tsx
+const player = useRef<WaveformSpectrogramPlayerHandle>(null);
+
+<WaveformSpectrogramPlayer
+  ref={player}
+  source={file}
+  locatorControls={{ enabled: true, color: "#f97316" }}
+  defaultLocators={{ leftSeconds: 8, rightSeconds: 24 }}
+  onLocatorsChange={(locators) => console.log(locators)}
+/>;
+
+player.current?.goToLeftLocator();
+```
 
 ## Marker Layers
 

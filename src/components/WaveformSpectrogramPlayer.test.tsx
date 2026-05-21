@@ -232,3 +232,62 @@ test("renders marker layers in sync with viewport changes", async () => {
     expect(container.querySelector("[data-layer-id='hidden']")).toBeNull();
     expect(screen.getByText("1")).not.toBeNull();
 });
+
+test("renders locators and exposes locator controls", async () => {
+    const ref = createRef<WaveformSpectrogramPlayerHandle>();
+    const onLocatorsChange = vi.fn();
+    const { container } = render(
+        <WaveformSpectrogramPlayer
+            ref={ref}
+            source={new Blob(["data"], { type: "audio/wav" })}
+            locatorControls={{ enabled: true, color: "#fa0" }}
+            defaultLocators={{ leftSeconds: 2.5, rightSeconds: 7.5 }}
+            onLocatorsChange={onLocatorsChange}
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    mockAudio.dispatchEvent(new Event("loadedmetadata"));
+
+    await waitFor(() => {
+        const left = container.querySelector<HTMLElement>(".wr-locator-left");
+        const right = container.querySelector<HTMLElement>(".wr-locator-right");
+        expect(left?.style.left).toBe("20%");
+        expect(right?.style.left).toBe("60%");
+    });
+
+    ref.current?.setLocators(9, 3);
+    await waitFor(() => {
+        const left = container.querySelector<HTMLElement>(".wr-locator-left");
+        const right = container.querySelector<HTMLElement>(".wr-locator-right");
+        expect(left?.style.left).toBe("24%");
+        expect(right?.style.left).toBe("72%");
+    });
+    expect(onLocatorsChange).toHaveBeenLastCalledWith({
+        leftSeconds: 3,
+        rightSeconds: 9,
+    });
+
+    ref.current?.goToLeftLocator();
+    expect(mockAudio.currentTime).toBe(3);
+    ref.current?.goToRightLocator();
+    expect(mockAudio.currentTime).toBe(9);
+
+    latestObserver?.onViewport?.({
+        startSample: 200,
+        endSample: 800,
+        sampleRate: 100,
+        totalSamples: 1250,
+    });
+
+    await waitFor(() => {
+        const left = container.querySelector<HTMLElement>(".wr-locator-left");
+        const right = container.querySelector<HTMLElement>(".wr-locator-right");
+        expect(left?.style.left).toBe("16.666666666666664%");
+        expect(right?.style.left).toBe("100%");
+    });
+
+    ref.current?.clearLocators();
+    await waitFor(() => expect(container.querySelector(".wr-locators")).toBeNull());
+    expect(onLocatorsChange).toHaveBeenLastCalledWith(null);
+});
