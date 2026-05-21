@@ -12,7 +12,15 @@ const play = vi.fn(async () => undefined);
 const pause = vi.fn();
 const setRegion = vi.fn();
 const clearRegion = vi.fn();
-let latestObserver: { onAnalysisDone?: () => void } | null = null;
+let latestObserver: {
+    onAnalysisDone?: () => void;
+    onViewport?: (viewport: {
+        startSample: number;
+        endSample: number;
+        sampleRate: number;
+        totalSamples: number;
+    }) => void;
+} | null = null;
 let latestOptions: unknown = null;
 const mockAudio = new EventTarget() as EventTarget & {
     duration: number;
@@ -176,4 +184,51 @@ test("toggles between waveform, spectrum, and both display modes", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Both" }));
     expect(seekBar?.getAttribute("data-view-mode")).toBe("both");
+});
+
+test("renders marker layers in sync with viewport changes", async () => {
+    const { container } = render(
+        <WaveformSpectrogramPlayer
+            source={new Blob(["data"], { type: "audio/wav" })}
+            markerLayers={[
+                {
+                    id: "beats",
+                    color: "#0af",
+                    lane: "secondary",
+                    markers: [
+                        { id: "beat-1", normalized: 0.25, label: "1" },
+                        { id: "beat-2", normalized: 0.75, label: "2" },
+                    ],
+                },
+                {
+                    id: "hidden",
+                    visible: false,
+                    markers: [{ id: "hidden-1", normalized: 0.5 }],
+                },
+            ]}
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    mockAudio.dispatchEvent(new Event("loadedmetadata"));
+
+    await waitFor(() => {
+        const marker = container.querySelector<HTMLElement>("[data-marker-id='beat-1']");
+        expect(marker?.style.left).toBe("25%");
+    });
+
+    latestObserver?.onViewport?.({
+        startSample: 200,
+        endSample: 600,
+        sampleRate: 100,
+        totalSamples: 1000,
+    });
+
+    await waitFor(() => {
+        const marker = container.querySelector<HTMLElement>("[data-marker-id='beat-1']");
+        expect(marker?.style.left).toBe("12.5%");
+    });
+    expect(container.querySelector("[data-marker-id='beat-2']")).toBeNull();
+    expect(container.querySelector("[data-layer-id='hidden']")).toBeNull();
+    expect(screen.getByText("1")).not.toBeNull();
 });

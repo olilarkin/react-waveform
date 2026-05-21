@@ -44,6 +44,17 @@ export function AudioInspector() {
         source={file}
         metadata={{ name: file?.name }}
         loopSelection
+        markerLayers={[
+          {
+            id: "beats",
+            color: "#00aaff",
+            lane: "secondary",
+            markers: [
+              { id: "beat-1", seconds: 1.25, label: "1" },
+              { id: "beat-2", seconds: 1.75, label: "2" },
+            ],
+          },
+        ]}
         onReady={(info) => console.log("ready", info)}
         onRegionChange={(region) => console.log("region", region)}
         onError={(error) => console.error(error)}
@@ -62,6 +73,7 @@ export function AudioInspector() {
 - `loopSelection?: boolean` defaults to `true`
 - `defaultViewMode?: "waveform" | "spectrum" | "both"` defaults to `"both"`
 - `autoPlay?: boolean` defaults to `false`
+- `markerLayers?: WaveformMarkerLayer[]` defaults to `[]`
 - `className?: string`
 - `style?: React.CSSProperties`
 - `onReady(info)`
@@ -72,6 +84,34 @@ export function AudioInspector() {
 - `onError(error)`
 
 The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `setLoopRegion(start,end)`, and `clearLoopRegion()`.
+
+## Marker Layers
+
+`markerLayers` lets consumers render any number of host-owned timeline overlays, such as detected beats, cue points, or analysis landmarks. Markers can be expressed in seconds or as a normalized `0...1` file position. The component maps them through the same viewport as the waveform, so they stay aligned while users zoom.
+
+```tsx
+<WaveformSpectrogramPlayer
+  source={file}
+  markerLayers={[
+    {
+      id: "beats",
+      color: "#00aaff",
+      lane: "secondary",
+      markers: beats.map((seconds, index) => ({
+        id: `beat-${index}`,
+        seconds,
+        label: String(index + 1),
+      })),
+    },
+    {
+      id: "sections",
+      color: "#f97316",
+      lane: "primary",
+      markers: [{ id: "chorus", normalized: 0.42, label: "Chorus" }],
+    },
+  ]}
+/>
+```
 
 ## Styling
 

@@ -3,6 +3,7 @@ import {
     forwardRef,
     useEffect,
     useImperativeHandle,
+    useMemo,
     useRef,
     useState,
     type CSSProperties,
@@ -19,6 +20,11 @@ import {
     normalizeAnalysisCacheOptions,
     type AnalysisCacheOptions,
 } from "../internal/analysis-cache";
+import {
+    fullViewport,
+    viewportSpan,
+    type TimelineViewport,
+} from "../internal/viewport";
 
 export type { AudioSourceInput, AudioSourceMetadata };
 export type { LiveMetrics as WaveformSpectrogramMetrics };
@@ -50,6 +56,26 @@ export type WaveformSpectrogramError = {
 
 export type WaveformSpectrogramViewMode = "waveform" | "spectrum" | "both";
 
+export type WaveformMarkerLane = "primary" | "secondary" | "tertiary";
+
+export type WaveformMarker = {
+    id: string | number;
+    seconds?: number;
+    normalized?: number;
+    label?: string;
+    color?: string;
+    lane?: WaveformMarkerLane;
+};
+
+export type WaveformMarkerLayer = {
+    id: string;
+    markers: WaveformMarker[];
+    visible?: boolean;
+    color?: string;
+    lane?: WaveformMarkerLane;
+    opacity?: number;
+};
+
 export type WaveformSpectrogramPlayerHandle = {
     play(): Promise<void>;
     pause(): void;
@@ -65,6 +91,7 @@ export type WaveformSpectrogramPlayerProps = {
     defaultViewMode?: WaveformSpectrogramViewMode;
     autoPlay?: boolean;
     analysisCache?: AnalysisCacheOptions;
+    markerLayers?: WaveformMarkerLayer[];
     className?: string;
     style?: CSSProperties;
     onReady?(info: WaveformSpectrogramReadyInfo): void;
@@ -88,6 +115,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         defaultViewMode = "both",
         autoPlay = false,
         analysisCache = true,
+        markerLayers = [],
         className,
         style,
         onReady,
@@ -117,6 +145,8 @@ export const WaveformSpectrogramPlayer = forwardRef<
     const [loadedName, setLoadedName] = useState<string | undefined>(metadata?.name);
     const [viewMode, setViewMode] = useState<WaveformSpectrogramViewMode>(defaultViewMode);
     const [analysisReady, setAnalysisReady] = useState(false);
+    const [viewport, setViewport] = useState<TimelineViewport | null>(null);
+    const [sampleRate, setSampleRate] = useState(1);
 
     useImperativeHandle(ref, () => ({
         play: () => playerRef.current?.audio.play() ?? Promise.resolve(),
@@ -162,6 +192,8 @@ export const WaveformSpectrogramPlayer = forwardRef<
             setLoadedName(metadata?.name);
             setError(null);
             setAnalysisReady(false);
+            setViewport(null);
+            setSampleRate(1);
             return;
         }
 
@@ -181,6 +213,8 @@ export const WaveformSpectrogramPlayer = forwardRef<
         setDuration(0);
         setError(null);
         setAnalysisReady(false);
+        setViewport(null);
+        setSampleRate(1);
         setLoadedName(metadata?.name);
         readyBaseRef.current = null;
         decoderInfoRef.current = {};
@@ -227,6 +261,9 @@ export const WaveformSpectrogramPlayer = forwardRef<
                         },
                         onDecoderInfo: (channels, sampleRate) => {
                             decoderInfoRef.current = { channels, sampleRate };
+                            if (typeof sampleRate === "number" && sampleRate > 0) {
+                                setSampleRate(sampleRate);
+                            }
                         },
                         onRegionPreview: (startSeconds, endSeconds) => {
                             onRegionChange?.({ startSeconds, endSeconds });
@@ -236,6 +273,9 @@ export const WaveformSpectrogramPlayer = forwardRef<
                         },
                         onRegionCleared: () => {
                             onRegionChange?.(null);
+                        },
+                        onViewport: (nextViewport) => {
+                            setViewport(nextViewport);
                         },
                         onDecodeError: (kind, message) => {
                             reportError({ kind, message: message ?? defaultErrorMessage(kind) });
@@ -318,6 +358,10 @@ export const WaveformSpectrogramPlayer = forwardRef<
 
     const rootClassName = ["wr-player", className].filter(Boolean).join(" ");
     const title = loadedName ?? "Audio";
+    const renderedMarkerLayers = useMemo(
+        () => mapMarkerLayers(markerLayers, duration, sampleRate, viewport),
+        [markerLayers, duration, sampleRate, viewport],
+    );
 
     return (
         <div ref={rootRef} className={rootClassName} style={style} data-loading={loading || undefined}>
@@ -399,6 +443,39 @@ export const WaveformSpectrogramPlayer = forwardRef<
                     <canvas id="spectrogram" />
                 </div>
                 <div id="playhead" />
+                {renderedMarkerLayers.length > 0 ? (
+                    <div className="wr-marker-layers" aria-hidden="true">
+                        {renderedMarkerLayers.map((layer) => (
+                            <div
+                                key={layer.id}
+                                className="wr-marker-layer"
+                                data-layer-id={layer.id}
+                                style={{
+                                    "--wr-marker-color": layer.color,
+                                    "--wr-marker-opacity": layer.opacity,
+                                } as CSSProperties}
+                            >
+                                {layer.markers.map((marker) => (
+                                    <div
+                                        key={marker.id}
+                                        className="wr-marker"
+                                        data-marker-id={marker.id}
+                                        data-lane={marker.lane}
+                                        title={marker.label}
+                                        style={{
+                                            left: `${marker.progress * 100}%`,
+                                            "--wr-marker-color": marker.color,
+                                        } as CSSProperties}
+                                    >
+                                        {marker.label ? (
+                                            <span className="wr-marker-label">{marker.label}</span>
+                                        ) : null}
+                                    </div>
+                                ))}
+                            </div>
+                        ))}
+                    </div>
+                ) : null}
                 <div id="loop-region" hidden />
                 <div id="stats-sample" hidden>
                     <span className="stat-time" id="s-time">00:00.000</span>
@@ -423,6 +500,81 @@ export const WaveformSpectrogramPlayer = forwardRef<
         </div>
     );
 });
+
+type RenderedMarkerLayer = {
+    id: string;
+    color: string;
+    opacity: number;
+    markers: RenderedMarker[];
+};
+
+type RenderedMarker = {
+    id: string;
+    progress: number;
+    label?: string;
+    color: string;
+    lane: WaveformMarkerLane;
+};
+
+function mapMarkerLayers(
+    layers: WaveformMarkerLayer[],
+    duration: number,
+    sampleRate: number,
+    viewport: TimelineViewport | null,
+): RenderedMarkerLayer[] {
+    if (!Array.isArray(layers) || layers.length === 0) return [];
+    const activeViewport =
+        viewport ??
+        (Number.isFinite(duration) && duration > 0
+            ? fullViewport(sampleRate, Math.max(1, Math.round(duration * sampleRate)))
+            : null);
+    if (!activeViewport) return [];
+    const span = viewportSpan(activeViewport);
+
+    return layers.flatMap((layer) => {
+        if (layer.visible === false) return [];
+        const layerColor = layer.color ?? "var(--wr-accent)";
+        const lane = layer.lane ?? "primary";
+        const markers = layer.markers.flatMap((marker): RenderedMarker[] => {
+            const sample = markerSample(marker, duration, activeViewport);
+            if (sample === null) return [];
+            const progress = (sample - activeViewport.startSample) / span;
+            if (progress < 0 || progress > 1) return [];
+            return [{
+                id: String(marker.id),
+                progress,
+                label: marker.label,
+                color: marker.color ?? layerColor,
+                lane: marker.lane ?? lane,
+            }];
+        });
+        if (markers.length === 0) return [];
+        return [{
+            id: layer.id,
+            color: layerColor,
+            opacity: typeof layer.opacity === "number" ? layer.opacity : 1,
+            markers,
+        }];
+    });
+}
+
+function markerSample(
+    marker: WaveformMarker,
+    duration: number,
+    viewport: TimelineViewport,
+): number | null {
+    if (typeof marker.seconds === "number" && Number.isFinite(marker.seconds)) {
+        return Math.max(0, marker.seconds) * viewport.sampleRate;
+    }
+    if (
+        typeof marker.normalized === "number" &&
+        Number.isFinite(marker.normalized) &&
+        ((Number.isFinite(duration) && duration > 0) || viewport.totalSamples > 0)
+    ) {
+        return Math.max(0, Math.min(1, marker.normalized)) * viewport.totalSamples;
+    }
+    return null;
+}
 
 function destroyPlayer(ref: { current: Player | null }): void {
     if (!ref.current) return;

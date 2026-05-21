@@ -239,6 +239,7 @@
 .wr-seek-bar:not([data-visuals-ready="true"]) #waveform,
 .wr-seek-bar:not([data-visuals-ready="true"]) #spectrogram-wrap,
 .wr-seek-bar:not([data-visuals-ready="true"]) #playhead,
+.wr-seek-bar:not([data-visuals-ready="true"]) .wr-marker-layers,
 .wr-seek-bar:not([data-visuals-ready="true"]) #loop-region,
 .wr-seek-bar:not([data-visuals-ready="true"]) #stats-sample,
 .wr-seek-bar:not([data-visuals-ready="true"]) #loop-region-stats {
@@ -332,6 +333,75 @@
     transform: translateX(calc(var(--progress, 0) * 100cqi));
     pointer-events: none;
     will-change: transform;
+    z-index: 3;
+}
+
+.wr-marker-layers,
+.wr-marker-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.wr-marker-layers {
+    z-index: 2;
+}
+
+.wr-marker-layer {
+    opacity: var(--wr-marker-opacity, 1);
+}
+
+.wr-marker {
+    --wr-marker-color: var(--wr-accent);
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 1px solid var(--wr-marker-color);
+    color: var(--wr-marker-color);
+}
+
+.wr-marker::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 7px solid currentColor;
+}
+
+.wr-marker[data-lane="primary"]::before {
+    top: 0;
+}
+
+.wr-marker[data-lane="secondary"]::before {
+    top: 11px;
+}
+
+.wr-marker[data-lane="tertiary"]::before {
+    top: 22px;
+}
+
+.wr-marker-label {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    line-height: 1.2;
+    color: currentColor;
+    text-shadow: 0 1px 2px #000;
+}
+
+.wr-marker[data-lane="secondary"] .wr-marker-label {
+    top: 16px;
+}
+
+.wr-marker[data-lane="tertiary"] .wr-marker-label {
+    top: 27px;
 }
 
 .wr-player #loop-region {

@@ -3,7 +3,7 @@ import type { AnalysisWorker } from "./analysis-worker-factory";
 import { type AudioFormat } from "./audio-formats";
 import { createLoopRegion, type LoopRegion, type RegionObserver } from "./loop-region";
 import { createMetrics, type LiveMetrics, type Metrics } from "./metrics";
-import { createSeekBar, type SeekBar } from "./seek-bar";
+import { createSeekBar, type SeekBar, type ViewportInteraction } from "./seek-bar";
 import { createSpectrogram, type Spectrogram } from "./spectrogram";
 import { createTimeDisplay, type TimeDisplay } from "./time-display";
 import { createWaveform, type Waveform } from "./waveform";
@@ -12,6 +12,7 @@ import type { ChunkStore } from "./chunk-store";
 import type { ChunkBus } from "./chunk-bus";
 import type { ChunkLoader } from "./chunk-loader";
 import type { AnalysisCacheConfig, AnalysisCacheKeyInput } from "./analysis-cache";
+import type { TimelineViewport } from "./viewport";
 
 export type Player = {
     destroy(): void;
@@ -40,6 +41,7 @@ export type PlayerObserver = {
     onRegionPreview?(startSec: number, endSec: number): void;
     onRegion?(startSec: number, endSec: number): void;
     onRegionCleared?(): void;
+    onViewport?(viewport: TimelineViewport, interaction: ViewportInteraction): void;
     onDecodeError?(kind: PlayerDecodeErrorKind, message?: string): void;
     onAnalysisDone?(): void;
 };
@@ -109,7 +111,10 @@ export async function createPlayer(
         loopRegion,
         timeDisplay.update,
         { loopSelection: options.loopSelection },
-        (viewport, interaction) => waveform.setViewport(viewport, interaction),
+        (viewport, interaction) => {
+            waveform.setViewport(viewport, interaction);
+            observer?.onViewport?.(viewport, interaction);
+        },
     );
     const metrics: Metrics = createMetrics(waveform.worker, seekBarEl, audio);
     const spectrogram: Spectrogram = createSpectrogram(waveform.worker, spectrogramWrapEl);
