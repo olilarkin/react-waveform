@@ -12,6 +12,7 @@ const play = vi.fn(async () => undefined);
 const pause = vi.fn();
 const setRegion = vi.fn();
 const clearRegion = vi.fn();
+const getRegion = vi.fn(() => null);
 let latestObserver: {
     onAnalysisDone?: () => void;
     onViewport?: (viewport: {
@@ -54,6 +55,7 @@ vi.mock("../internal/player", () => ({
             loopRegion: {
                 setRegion,
                 clearRegion,
+                getRegion,
             },
         };
     }),
@@ -65,6 +67,8 @@ beforeEach(() => {
     pause.mockClear();
     setRegion.mockClear();
     clearRegion.mockClear();
+    getRegion.mockClear();
+    getRegion.mockReturnValue(null);
     latestObserver = null;
     latestOptions = null;
     mockAudio.duration = 12.5;

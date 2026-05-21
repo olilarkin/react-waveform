@@ -127,7 +127,7 @@ export function createWebAudioPlayer(
     }
 
     function activeLoopRange(): LoopRange | null {
-        if (loopRegion) return loopRegion;
+        if (loop && loopRegion) return loopRegion;
         if (loop && duration > 0) return { start: 0, end: duration };
         return null;
     }
@@ -156,7 +156,7 @@ export function createWebAudioPlayer(
         void
     > {
         if (!sink) throw new Error("sink not ready");
-        if (loopRegion) {
+        if (loop && loopRegion) {
             return sink
                 .buffers(startSec, loopRegion.end)
                 [Symbol.asyncIterator]();
@@ -270,7 +270,7 @@ export function createWebAudioPlayer(
                 if (runId !== pumpRunId || destroyed) return;
 
                 if (result.done) {
-                    if (loopRegion) {
+                    if (loop && loopRegion) {
                         // Seamless region wrap. nextScheduleTime is the seam
                         // (end of last scheduled buffer at regionEnd).
                         audioContextStartTime = nextScheduleTime;
@@ -291,7 +291,7 @@ export function createWebAudioPlayer(
                 let { buffer } = result.value;
                 const { timestamp } = result.value;
                 // Truncate boundary buffer when region looping.
-                if (loopRegion) {
+                if (loop && loopRegion) {
                     const remaining = loopRegion.end - timestamp;
                     if (remaining <= 0) {
                         // already at or past regionEnd; treat as done
@@ -399,7 +399,7 @@ export function createWebAudioPlayer(
         const cappedStart = duration > 0
             ? clamp(playbackTimeAtStart, 0, duration)
             : playbackTimeAtStart;
-        const fromSec = loopRegion
+        const fromSec = loop && loopRegion
             ? (cappedStart < loopRegion.start || cappedStart >= loopRegion.end
                   ? loopRegion.start
                   : cappedStart)
@@ -443,7 +443,7 @@ export function createWebAudioPlayer(
         // Capture current playhead BEFORE invalidating bookkeeping.
         const now = getCurrentTime();
         tearDownScheduledNodes();
-        const fromSec = loopRegion
+        const fromSec = loop && loopRegion
             ? (now < loopRegion.start || now >= loopRegion.end
                   ? loopRegion.start
                   : now)

@@ -28,6 +28,7 @@ export type PlayheadFollowOptions = {
 };
 
 const LOOP_DRAG_PX = 4;
+const RANGE_HANDLE_HIT_PX = 8;
 const FULL_VIEW_SNAP_FRACTION = 0.98;
 const DEFAULT_FOLLOW_EDGE_FRACTION = 0.18;
 
@@ -62,6 +63,25 @@ export function followViewportForSample(
     );
 }
 
+export type RangeEditHit = "start" | "end" | "move" | "create";
+
+export function rangeEditHitTest(
+    pointerProgress: number,
+    startProgress: number,
+    endProgress: number,
+    widthPx: number,
+    handleHitPx: number = RANGE_HANDLE_HIT_PX,
+): RangeEditHit {
+    const p = Math.max(0, Math.min(1, pointerProgress));
+    const start = Math.max(0, Math.min(1, Math.min(startProgress, endProgress)));
+    const end = Math.max(0, Math.min(1, Math.max(startProgress, endProgress)));
+    const hitFraction = widthPx > 0 ? handleHitPx / widthPx : 0;
+    if (Math.abs(p - start) <= hitFraction) return "start";
+    if (Math.abs(p - end) <= hitFraction) return "end";
+    if (p > start && p < end) return "move";
+    return "create";
+}
+
 export function createSeekBar(
     audio: WebAudioPlayer,
     seekBarEl: HTMLElement,
@@ -81,9 +101,13 @@ export function createSeekBar(
     const followPlayback = normalizePlayheadFollowOptions(options.followPlayback);
     let rafId = 0;
     let gestureState: "idle" | "pressed" | "dragging" = "idle";
+    let rangeEditMode: RangeEditHit = "create";
     let downX = 0;
     let downProgress = 0;
     let downSeconds = 0;
+    let downRegionStart = 0;
+    let downRegionEnd = 0;
+    let downRegionGrabOffset = 0;
     let wasPlayingBeforeScrub = false;
     let sampleRate = 1;
     let viewport: TimelineViewport | null = null;
@@ -219,6 +243,18 @@ export function createSeekBar(
         return Math.max(0, Math.min(1, x / rect.width));
     };
 
+    const currentRangeEditHit = (progress: number): RangeEditHit => {
+        const region = loopRegion.getRegion();
+        const rect = seekBarEl.getBoundingClientRect();
+        if (!region || rect.width <= 0) return "create";
+        return rangeEditHitTest(
+            progress,
+            secondsToVisibleProgress(region.startSeconds),
+            secondsToVisibleProgress(region.endSeconds),
+            rect.width,
+        );
+    };
+
     const isPlayPauseTarget = (target: EventTarget | null): boolean => {
         if (!(target instanceof Element)) return false;
         return target.closest("#play-pause") !== null;
@@ -234,11 +270,24 @@ export function createSeekBar(
         downX = e.clientX;
         downProgress = pointerToProgress(e);
         downSeconds = visibleProgressToSeconds(downProgress);
+        const existingRegion = loopRegion.getRegion();
+        rangeEditMode = rangeSelection ? currentRangeEditHit(downProgress) : "create";
+        if (existingRegion && rangeEditMode !== "create") {
+            downRegionStart = existingRegion.startSeconds;
+            downRegionEnd = existingRegion.endSeconds;
+            downRegionGrabOffset = downSeconds - downRegionStart;
+        } else {
+            downRegionStart = downSeconds;
+            downRegionEnd = downSeconds;
+            downRegionGrabOffset = 0;
+        }
         wasPlayingBeforeScrub = !audio.paused;
         if (wasPlayingBeforeScrub) audio.pause();
-        audio.currentTime = downSeconds;
-        setProgress(downProgress);
-        if (rangeSelection) loopRegion.clearRegion();
+        if (rangeEditMode === "create") {
+            audio.currentTime = downSeconds;
+            setProgress(downProgress);
+            if (rangeSelection) loopRegion.clearRegion();
+        }
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -249,12 +298,53 @@ export function createSeekBar(
         }
         if (gestureState === "dragging") {
             if (rangeSelection) {
-                loopRegion.setPreviewSeconds(
-                    downSeconds,
-                    visibleProgressToSeconds(pointerToProgress(e)),
-                );
+                previewRangeEdit(visibleProgressToSeconds(pointerToProgress(e)));
             }
         }
+    };
+
+    const previewRangeEdit = (seconds: number) => {
+        const { duration } = audio;
+        if (!Number.isFinite(duration) || duration <= 0) return;
+        if (rangeEditMode === "start") {
+            loopRegion.setPreviewSeconds(seconds, downRegionEnd);
+            return;
+        }
+        if (rangeEditMode === "end") {
+            loopRegion.setPreviewSeconds(downRegionStart, seconds);
+            return;
+        }
+        if (rangeEditMode === "move") {
+            const span = Math.max(0, downRegionEnd - downRegionStart);
+            const start = Math.max(0, Math.min(duration - span, seconds - downRegionGrabOffset));
+            loopRegion.setPreviewSeconds(start, start + span);
+            return;
+        }
+        loopRegion.setPreviewSeconds(downSeconds, seconds);
+    };
+
+    const commitRangeEdit = (seconds: number): number => {
+        const { duration } = audio;
+        if (!Number.isFinite(duration) || duration <= 0) return 0;
+        if (rangeEditMode === "start") {
+            loopRegion.setRegion(seconds, downRegionEnd);
+            return Math.min(seconds, downRegionEnd);
+        }
+        if (rangeEditMode === "end") {
+            loopRegion.setRegion(downRegionStart, seconds);
+            return Math.min(downRegionStart, seconds);
+        }
+        if (rangeEditMode === "move") {
+            const span = Math.max(0, downRegionEnd - downRegionStart);
+            const start = Math.max(0, Math.min(duration - span, seconds - downRegionGrabOffset));
+            loopRegion.setRegion(start, start + span);
+            return start;
+        }
+        const p1 = downSeconds / duration;
+        const p2 = seconds / duration;
+        const { start, end } = normalizeRegion(p1, p2);
+        loopRegion.setRegion(start * duration, end * duration);
+        return start * duration;
     };
 
     const onPointerUpOrCancel = (e: PointerEvent) => {
@@ -266,21 +356,28 @@ export function createSeekBar(
         gestureState = "idle";
         wasPlayingBeforeScrub = false;
         if (e.type === "pointercancel") {
-            if (wasDragging) loopRegion.clearRegion();
+            if (wasDragging && rangeSelection) {
+                if (rangeEditMode === "create") {
+                    loopRegion.clearRegion();
+                } else {
+                    loopRegion.setRegion(downRegionStart, downRegionEnd);
+                }
+            }
             return;
         }
         const { duration } = audio;
         if (!Number.isFinite(duration) || duration <= 0) return;
         if (wasDragging) {
             if (rangeSelection) {
-                const endSeconds = visibleProgressToSeconds(pointerToProgress(e));
-                const p1 = downSeconds / duration;
-                const p2 = endSeconds / duration;
-                const { start, end } = normalizeRegion(p1, p2);
-                loopRegion.setRegion(start * duration, end * duration);
-                audio.currentTime = start * duration;
-                setProgress(secondsToVisibleProgress(start * duration));
+                const startSeconds = commitRangeEdit(visibleProgressToSeconds(pointerToProgress(e)));
+                if (rangeEditMode === "create") {
+                    audio.currentTime = startSeconds;
+                    setProgress(secondsToVisibleProgress(startSeconds));
+                }
             }
+        } else if (rangeEditMode !== "create") {
+            audio.currentTime = downSeconds;
+            setProgress(downProgress);
         }
         if (wasPlayingBeforeScrub) void audio.play();
     };

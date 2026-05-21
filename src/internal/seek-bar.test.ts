@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
-import { createSeekBar, followViewportForSample, gestureKind } from "./seek-bar";
+import {
+    createSeekBar,
+    followViewportForSample,
+    gestureKind,
+    rangeEditHitTest,
+} from "./seek-bar";
 import type { LoopRegion } from "./loop-region";
 import type { WebAudioPlayer } from "./web-audio-player";
 
@@ -58,6 +63,15 @@ describe("followViewportForSample", () => {
     });
 });
 
+describe("rangeEditHitTest", () => {
+    it("detects range handles, interior moves, and new selections", () => {
+        expect(rangeEditHitTest(0.205, 0.2, 0.6, 400)).toBe("start");
+        expect(rangeEditHitTest(0.595, 0.2, 0.6, 400)).toBe("end");
+        expect(rangeEditHitTest(0.4, 0.2, 0.6, 400)).toBe("move");
+        expect(rangeEditHitTest(0.8, 0.2, 0.6, 400)).toBe("create");
+    });
+});
+
 describe("createSeekBar wheel zoom", () => {
     it("prevents default and emits a cursor-anchored viewport", async () => {
         const audio = new EventTarget() as WebAudioPlayer;
@@ -91,6 +105,7 @@ describe("createSeekBar wheel zoom", () => {
             setPreview: vi.fn(),
             setPreviewSeconds: vi.fn(),
             setRegion: vi.fn(),
+            getRegion: vi.fn(() => null),
             setViewport: vi.fn(),
             clearRegion: vi.fn(),
             destroy: vi.fn(),
@@ -122,4 +137,75 @@ describe("createSeekBar wheel zoom", () => {
 
         seekBar.destroy();
     });
+
+    it("moves an existing range when dragging inside it", () => {
+        const audio = new EventTarget() as WebAudioPlayer;
+        Object.assign(audio, {
+            duration: 10,
+            currentTime: 0,
+            paused: true,
+            readyState: 1,
+            error: null,
+            loop: false,
+            pause: vi.fn(),
+            play: vi.fn(),
+            destroy: vi.fn(),
+            setLoopRegion: vi.fn(),
+            clearLoopRegion: vi.fn(),
+        });
+        const seekBarEl = document.createElement("div");
+        seekBarEl.getBoundingClientRect = () =>
+            ({
+                left: 0,
+                width: 100,
+                top: 0,
+                right: 100,
+                bottom: 20,
+                height: 20,
+                x: 0,
+                y: 0,
+                toJSON: () => ({}),
+            }) as DOMRect;
+        seekBarEl.setPointerCapture = vi.fn();
+        seekBarEl.hasPointerCapture = vi.fn(() => true);
+        seekBarEl.releasePointerCapture = vi.fn();
+        const loopRegion: LoopRegion = {
+            setPreview: vi.fn(),
+            setPreviewSeconds: vi.fn(),
+            setRegion: vi.fn(),
+            getRegion: vi.fn(() => ({ startSeconds: 2, endSeconds: 6 })),
+            setViewport: vi.fn(),
+            clearRegion: vi.fn(),
+            destroy: vi.fn(),
+        };
+        const seekBar = createSeekBar(
+            audio,
+            seekBarEl,
+            loopRegion,
+            undefined,
+            { rangeSelection: true },
+        );
+
+        seekBarEl.dispatchEvent(pointerEvent("pointerdown", 40));
+        seekBarEl.dispatchEvent(pointerEvent("pointermove", 50));
+        seekBarEl.dispatchEvent(pointerEvent("pointerup", 50));
+
+        expect(loopRegion.clearRegion).not.toHaveBeenCalled();
+        expect(loopRegion.setPreviewSeconds).toHaveBeenCalledWith(3, 7);
+        expect(loopRegion.setRegion).toHaveBeenCalledWith(3, 7);
+        expect(audio.currentTime).toBe(0);
+
+        seekBar.destroy();
+    });
 });
+
+function pointerEvent(type: string, clientX: number): Event {
+    const event = new MouseEvent(type, {
+        clientX,
+        button: 0,
+        bubbles: true,
+        cancelable: true,
+    }) as MouseEvent & { pointerId: number };
+    Object.defineProperty(event, "pointerId", { value: 1 });
+    return event;
+}

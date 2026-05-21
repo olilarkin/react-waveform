@@ -343,6 +343,7 @@ describe("WebAudioPlayer", () => {
             ctx,
         });
         await awaitMetadata(player);
+        player.loop = true;
         // regionEnd = 0.8 lands mid-buffer (chunk 0.5..1.0).
         player.setLoopRegion(0.0, 0.8);
         await player.play();
@@ -372,6 +373,7 @@ describe("WebAudioPlayer", () => {
             ctx,
         });
         await awaitMetadata(player);
+        player.loop = true;
         player.setLoopRegion(1.0, 2.0);
         await player.play();
         // After play(), audioContextStartTime = 0.05 lead. Inside region:
@@ -394,6 +396,7 @@ describe("WebAudioPlayer", () => {
             ctx,
         });
         await awaitMetadata(player);
+        player.loop = true;
         player.setLoopRegion(1.0, 2.0);
         await player.play();
         ctx.currentTime = 0.3; // logical t = 1.25
@@ -402,6 +405,24 @@ describe("WebAudioPlayer", () => {
         // currentTime should not jump.
         ctx.currentTime = 0.3 + 0.05; // lead-in
         expect(player.currentTime).toBeCloseTo(1.25, 4);
+        player.pause();
+    });
+
+    it("keeps a loop region passive while loop is false", async () => {
+        const ctx = new FakeContext();
+        const { player } = setupPlayer({
+            durationSec: 5,
+            chunkSec: 0.5,
+            ctx,
+        });
+        await awaitMetadata(player);
+        player.loop = false;
+        player.setLoopRegion(1.0, 2.0);
+        await player.play();
+        ctx.currentTime = 0.05;
+        expect(player.currentTime).toBeCloseTo(0, 5);
+        ctx.currentTime = 2.05;
+        expect(player.currentTime).toBeCloseTo(2, 5);
         player.pause();
     });
 

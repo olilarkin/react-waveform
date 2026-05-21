@@ -11,6 +11,7 @@ export type LoopRegion = {
     setPreview(p1: number, p2: number): void;
     setPreviewSeconds(startSec: number, endSec: number): void;
     setRegion(startSec: number, endSec: number): void;
+    getRegion(): { startSeconds: number; endSeconds: number } | null;
     setViewport(viewport: TimelineViewport | null): void;
     clearRegion(): void;
     destroy(): void;
@@ -110,6 +111,11 @@ export function createLoopRegion(
             endEl.textContent = formatTime(end);
             statsEl.hidden = false;
             observer?.onCommit?.(start, end);
+        },
+        getRegion() {
+            return hasRegion
+                ? { startSeconds: regionStartSec, endSeconds: regionEndSec }
+                : null;
         },
         setViewport(nextViewport) {
             viewport = nextViewport;

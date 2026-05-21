@@ -98,7 +98,7 @@ The imperative ref exposes `play()`, `pause()`, `seek(seconds)`, `setLocators(le
 
 `followPlayback` is opt-in. When enabled and the user is zoomed in, playback shifts the visible viewport once the playhead leaves the configured edge margin. `edgeFraction` defaults to `0.18` and is clamped to a practical range.
 
-`rangeSelection` controls drag-to-select range gestures. `loopPlayback` controls whether playback loops the selected/programmatic range. They are independent so hosts can use selection as an analysis range without changing transport behavior.
+`rangeSelection` controls drag-to-select range gestures. Existing ranges can be edited by dragging either edge or moved by dragging inside the range. `loopPlayback` controls whether playback loops the selected/programmatic range. They are independent so hosts can use selection as an analysis range without changing transport behavior.
 
 ## Locators
 

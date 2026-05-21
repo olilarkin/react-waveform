@@ -465,6 +465,25 @@
     z-index: 1;
 }
 
+.wr-player #loop-region::before,
+.wr-player #loop-region::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: 6px;
+    height: 100%;
+    background: var(--wr-accent);
+    opacity: 0.85;
+}
+
+.wr-player #loop-region::before {
+    left: 0;
+}
+
+.wr-player #loop-region::after {
+    right: 0;
+}
+
 .wr-stats {
     display: flex;
     justify-content: space-between;
