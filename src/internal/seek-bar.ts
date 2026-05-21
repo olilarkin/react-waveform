@@ -1,11 +1,24 @@
 import { type LoopRegion, normalizeRegion } from "./loop-region";
 import type { WebAudioPlayer } from "./web-audio-player";
+import {
+    fullViewport,
+    isFullViewport,
+    sampleToSeconds,
+    sampleToVisibleProgress,
+    secondsToSample,
+    visibleProgressToSample,
+    zoomViewportAtRatio,
+    type TimelineViewport,
+} from "./viewport";
 
 export type SeekBar = {
+    setSampleRate(sampleRate: number): void;
+    setViewport(viewport: TimelineViewport): void;
     destroy(): void;
 };
 
 const LOOP_DRAG_PX = 4;
+const FULL_VIEW_SNAP_FRACTION = 0.98;
 
 export function gestureKind(
     downX: number,
@@ -21,24 +34,79 @@ export function createSeekBar(
     loopRegion: LoopRegion,
     onProgress?: (progress: number) => void,
     options: { loopSelection?: boolean } = {},
+    onViewportChange?: (viewport: TimelineViewport) => void,
 ): SeekBar {
     const loopSelection = options.loopSelection !== false;
     let rafId = 0;
     let gestureState: "idle" | "pressed" | "dragging" = "idle";
     let downX = 0;
     let downProgress = 0;
+    let downSeconds = 0;
     let wasPlayingBeforeScrub = false;
+    let sampleRate = 1;
+    let viewport: TimelineViewport | null = null;
+    let pendingViewportRaf = 0;
+    let pendingViewport: TimelineViewport | null = null;
 
     const setProgress = (p: number) => {
         seekBarEl.style.setProperty("--progress", String(p));
         onProgress?.(p);
     };
 
+    const publishViewport = (next: TimelineViewport) => {
+        if (
+            viewport &&
+            viewport.startSample === next.startSample &&
+            viewport.endSample === next.endSample &&
+            viewport.sampleRate === next.sampleRate &&
+            viewport.totalSamples === next.totalSamples
+        ) {
+            return;
+        }
+        viewport = next;
+        loopRegion.setViewport(next);
+        setProgress(secondsToVisibleProgress(audio.currentTime));
+        seekBarEl.dataset.zoomed = isFullViewport(next) ? "false" : "true";
+        pendingViewport = next;
+        if (pendingViewportRaf !== 0) return;
+        pendingViewportRaf = requestAnimationFrame(() => {
+            pendingViewportRaf = 0;
+            const v = pendingViewport;
+            pendingViewport = null;
+            if (v) onViewportChange?.(v);
+        });
+    };
+
+    const ensureViewport = (): TimelineViewport | null => {
+        const { duration } = audio;
+        if (!Number.isFinite(duration) || duration <= 0) return null;
+        const totalSamples = Math.max(1, Math.round(duration * sampleRate));
+        if (!viewport || viewport.totalSamples !== totalSamples || viewport.sampleRate !== sampleRate) {
+            const next = fullViewport(sampleRate, totalSamples);
+            viewport = next;
+            loopRegion.setViewport(next);
+            onViewportChange?.(next);
+        }
+        return viewport;
+    };
+
+    const secondsToVisibleProgress = (seconds: number): number => {
+        const active = ensureViewport();
+        if (!active) return 0;
+        return sampleToVisibleProgress(secondsToSample(seconds, active.sampleRate), active);
+    };
+
+    const visibleProgressToSeconds = (progress: number): number => {
+        const active = ensureViewport();
+        if (!active) return 0;
+        return sampleToSeconds(visibleProgressToSample(progress, active), active.sampleRate);
+    };
+
     const tick = () => {
         if (gestureState === "idle") {
             const { currentTime, duration } = audio;
             if (Number.isFinite(duration) && duration > 0) {
-                setProgress(currentTime / duration);
+                setProgress(secondsToVisibleProgress(currentTime));
             }
         }
         rafId = requestAnimationFrame(tick);
@@ -64,7 +132,7 @@ export function createSeekBar(
         if (gestureState !== "idle") return;
         const { currentTime, duration } = audio;
         if (Number.isFinite(duration) && duration > 0) {
-            setProgress(currentTime / duration);
+            setProgress(secondsToVisibleProgress(currentTime));
         }
     };
 
@@ -89,9 +157,10 @@ export function createSeekBar(
         gestureState = "pressed";
         downX = e.clientX;
         downProgress = pointerToProgress(e);
+        downSeconds = visibleProgressToSeconds(downProgress);
         wasPlayingBeforeScrub = !audio.paused;
         if (wasPlayingBeforeScrub) audio.pause();
-        audio.currentTime = downProgress * duration;
+        audio.currentTime = downSeconds;
         setProgress(downProgress);
         loopRegion.clearRegion();
     };
@@ -104,7 +173,10 @@ export function createSeekBar(
         }
         if (gestureState === "dragging") {
             if (loopSelection) {
-                loopRegion.setPreview(downProgress, pointerToProgress(e));
+                loopRegion.setPreviewSeconds(
+                    downSeconds,
+                    visibleProgressToSeconds(pointerToProgress(e)),
+                );
             }
         }
     };
@@ -125,13 +197,33 @@ export function createSeekBar(
         if (!Number.isFinite(duration) || duration <= 0) return;
         if (wasDragging) {
             if (loopSelection) {
-                const { start, end } = normalizeRegion(downProgress, pointerToProgress(e));
+                const endSeconds = visibleProgressToSeconds(pointerToProgress(e));
+                const p1 = downSeconds / duration;
+                const p2 = endSeconds / duration;
+                const { start, end } = normalizeRegion(p1, p2);
                 loopRegion.setRegion(start * duration, end * duration);
                 audio.currentTime = start * duration;
-                setProgress(start);
+                setProgress(secondsToVisibleProgress(start * duration));
             }
         }
         if (wasPlayingBeforeScrub) void audio.play();
+    };
+
+    const onWheel = (e: WheelEvent) => {
+        const active = ensureViewport();
+        if (!active) return;
+        e.preventDefault();
+        const rect = seekBarEl.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const anchor = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const delta = e.deltaY;
+        const scale = Math.exp(-delta * 0.0025);
+        let next = zoomViewportAtRatio(active, anchor, scale);
+        const nextSpan = next.endSample - next.startSample;
+        if (nextSpan >= next.totalSamples * FULL_VIEW_SNAP_FRACTION) {
+            next = fullViewport(next.sampleRate, next.totalSamples);
+        }
+        publishViewport(next);
     };
 
     audio.addEventListener("play", onPlay);
@@ -141,12 +233,28 @@ export function createSeekBar(
     seekBarEl.addEventListener("pointermove", onPointerMove);
     seekBarEl.addEventListener("pointerup", onPointerUpOrCancel);
     seekBarEl.addEventListener("pointercancel", onPointerUpOrCancel);
+    seekBarEl.addEventListener("wheel", onWheel, { passive: false });
 
     setProgress(0);
 
     return {
+        setSampleRate(nextSampleRate) {
+            if (Number.isFinite(nextSampleRate) && nextSampleRate > 0) {
+                sampleRate = nextSampleRate;
+                viewport = null;
+                ensureViewport();
+            }
+        },
+        setViewport(nextViewport) {
+            publishViewport(nextViewport);
+        },
         destroy() {
             stopRaf();
+            if (pendingViewportRaf !== 0) {
+                cancelAnimationFrame(pendingViewportRaf);
+                pendingViewportRaf = 0;
+            }
+            pendingViewport = null;
             gestureState = "idle";
             wasPlayingBeforeScrub = false;
             audio.removeEventListener("play", onPlay);
@@ -156,6 +264,7 @@ export function createSeekBar(
             seekBarEl.removeEventListener("pointermove", onPointerMove);
             seekBarEl.removeEventListener("pointerup", onPointerUpOrCancel);
             seekBarEl.removeEventListener("pointercancel", onPointerUpOrCancel);
+            seekBarEl.removeEventListener("wheel", onWheel);
             setProgress(0);
         },
     };

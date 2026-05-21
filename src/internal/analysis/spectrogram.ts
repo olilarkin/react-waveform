@@ -6,6 +6,7 @@ import {
     frequencyToY,
     visibleGridFrequencies,
 } from "./frequency-grid";
+import type { TimelineViewport } from "../viewport";
 
 const MAX_COLS = 4000;
 const NUM_BINS = 256;
@@ -54,6 +55,17 @@ export function makeColorLut(): Uint8ClampedArray {
 
 const COLOR_LUT = makeColorLut();
 
+export type SerializedSpectrogramOverview = {
+    formatVersion: 1;
+    sampleRate: number;
+    durationSeconds: number;
+    framesPerCol: number;
+    decodedCols: number;
+    totalCols: number;
+    numBins: number;
+    rgba: Uint8ClampedArray;
+};
+
 type WasmModule = {
     HEAPF32: Float32Array;
     HEAPU8: Uint8Array;
@@ -88,6 +100,7 @@ export class SpectrogramAnalyzer implements FrameConsumer, Analyzer {
     private durationSeconds: number | null = null;
     private sampleRate = 0;
     private initialized = false;
+    private viewport: TimelineViewport | null = null;
 
     private canvas: OffscreenCanvas | null = null;
     private ctx: OffscreenCanvasRenderingContext2D | null = null;
@@ -101,6 +114,7 @@ export class SpectrogramAnalyzer implements FrameConsumer, Analyzer {
     private rgbaBuf: Uint8ClampedArray | null = null;
     private tempCanvas: OffscreenCanvas | null = null;
     private tempCtx: OffscreenCanvasRenderingContext2D | null = null;
+    private cachedOverview: SerializedSpectrogramOverview | null = null;
 
     setCanvas(
         canvas: OffscreenCanvas,
@@ -129,6 +143,19 @@ export class SpectrogramAnalyzer implements FrameConsumer, Analyzer {
         if (this.initialized && this.mod) {
             this.mod._reassign_set_frames_per_col(this.framesPerCol);
         }
+        this.redraw();
+    }
+
+    setViewport(viewport: TimelineViewport): void {
+        this.viewport = viewport;
+        this.redraw();
+    }
+
+    hydrate(data: SerializedSpectrogramOverview): void {
+        if (data.formatVersion !== 1 || data.numBins !== NUM_BINS) return;
+        this.cachedOverview = data;
+        if (this.sampleRate <= 0) this.sampleRate = data.sampleRate;
+        if (this.durationSeconds === null) this.durationSeconds = data.durationSeconds;
         this.redraw();
     }
 
@@ -167,6 +194,27 @@ export class SpectrogramAnalyzer implements FrameConsumer, Analyzer {
 
     finalize(): void {
         this.redraw();
+    }
+
+    serialize(): SerializedSpectrogramOverview | null {
+        const mod = this.mod;
+        if (!mod || !this.initialized || this.durationSeconds === null) return null;
+        const decodedCols = this.decodedCols();
+        if (decodedCols <= 0) return null;
+        this.renderToOut(decodedCols);
+        const rgbaBytes = decodedCols * NUM_BINS * 4;
+        const rgba = new Uint8ClampedArray(rgbaBytes);
+        rgba.set(mod.HEAPU8.subarray(this.outPtr, this.outPtr + rgbaBytes));
+        return {
+            formatVersion: 1,
+            sampleRate: this.sampleRate,
+            durationSeconds: this.durationSeconds,
+            framesPerCol: this.framesPerCol,
+            decodedCols,
+            totalCols: this.totalColsForLayout(decodedCols),
+            numBins: NUM_BINS,
+            rgba,
+        };
     }
 
     dispose(): void {
@@ -231,23 +279,22 @@ export class SpectrogramAnalyzer implements FrameConsumer, Analyzer {
     private redraw(): void {
         const ctx = this.ctx;
         const mod = this.mod;
-        if (!ctx || !mod || !this.initialized) return;
+        if (!ctx) return;
         if (this.cssWidth <= 0 || this.cssHeight <= 0) return;
+        if (!mod || !this.initialized) {
+            this.drawCachedOverview();
+            return;
+        }
 
-        const nominalCol = mod._reassign_get_current_col();
-        const framesInCol = mod._reassign_get_frames_in_col();
-        const maxTouched = mod._reassign_get_max_col_touched();
-        const decodedCols = Math.max(
-            nominalCol + (framesInCol > 0 ? 1 : 0),
-            maxTouched + 1,
-        );
+        const decodedCols = this.decodedCols();
         if (decodedCols <= 0) {
             ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
             return;
         }
 
-        const totalCols = this.totalColsForLayout(decodedCols);
-        const cssDecodedW = (decodedCols / totalCols) * this.cssWidth;
+        const layout = this.layoutCols(decodedCols);
+        const totalCols = layout.totalCols;
+        const cssDecodedW = (layout.sourceWidthCols / Math.max(1, layout.visibleCols)) * this.cssWidth;
         const cssH = this.cssHeight;
         const offsetW = Math.max(1, Math.round(cssDecodedW * this.dpr));
         const offsetH = Math.max(1, Math.round(cssH * this.dpr));
@@ -257,14 +304,7 @@ export class SpectrogramAnalyzer implements FrameConsumer, Analyzer {
         ctx.clearRect(0, 0, this.cssWidth * this.dpr, this.cssHeight * this.dpr);
         ctx.restore();
 
-        const ref = this.framesPerCol * MAG_REF_ENERGY;
-        const floorValue = ref * Math.pow(10, FLOOR_DB / DB_MULT);
-        mod._reassign_render(
-            decodedCols,
-            FLOOR_DB, CEIL_DB,
-            ref, floorValue, DB_MULT,
-            this.lutPtr, this.outPtr,
-        );
+        this.renderToOut(decodedCols);
 
         const rgbaBytes = decodedCols * NUM_BINS * 4;
         if (!this.rgbaBuf) {
@@ -291,12 +331,76 @@ export class SpectrogramAnalyzer implements FrameConsumer, Analyzer {
         ctx.imageSmoothingQuality = "low";
         ctx.drawImage(
             this.tempCanvas,
-            0, 0, decodedCols, NUM_BINS,
+            layout.sourceStartCol, 0, layout.sourceWidthCols, NUM_BINS,
             0, 0, offsetW, offsetH,
         );
         ctx.restore();
 
         this.drawGrid();
+    }
+
+    private drawCachedOverview(): void {
+        const ctx = this.ctx;
+        const cached = this.cachedOverview;
+        if (!ctx || !cached) return;
+        if (this.cssWidth <= 0 || this.cssHeight <= 0) return;
+        const layout = this.layoutCols(cached.decodedCols, cached.totalCols);
+        const cssDecodedW = (layout.sourceWidthCols / Math.max(1, layout.visibleCols)) * this.cssWidth;
+        const offsetW = Math.max(1, Math.round(cssDecodedW * this.dpr));
+        const offsetH = Math.max(1, Math.round(this.cssHeight * this.dpr));
+
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, this.cssWidth * this.dpr, this.cssHeight * this.dpr);
+        ctx.restore();
+
+        const rgba = new Uint8ClampedArray(cached.rgba.length);
+        rgba.set(cached.rgba);
+        const imgData = new ImageData(rgba, cached.decodedCols, NUM_BINS);
+        if (!this.tempCanvas) {
+            this.tempCanvas = new OffscreenCanvas(MAX_COLS, NUM_BINS);
+            this.tempCtx = this.tempCanvas.getContext("2d");
+        }
+        if (!this.tempCtx) return;
+        this.tempCtx.putImageData(imgData, 0, 0);
+
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "low";
+        ctx.drawImage(
+            this.tempCanvas,
+            layout.sourceStartCol, 0, layout.sourceWidthCols, NUM_BINS,
+            0, 0, offsetW, offsetH,
+        );
+        ctx.restore();
+
+        this.drawGrid();
+    }
+
+    private decodedCols(): number {
+        const mod = this.mod;
+        if (!mod) return 0;
+        const nominalCol = mod._reassign_get_current_col();
+        const framesInCol = mod._reassign_get_frames_in_col();
+        const maxTouched = mod._reassign_get_max_col_touched();
+        return Math.max(
+            nominalCol + (framesInCol > 0 ? 1 : 0),
+            maxTouched + 1,
+        );
+    }
+
+    private renderToOut(decodedCols: number): void {
+        const mod = this.mod;
+        if (!mod) return;
+        const ref = this.framesPerCol * MAG_REF_ENERGY;
+        const floorValue = ref * Math.pow(10, FLOOR_DB / DB_MULT);
+        mod._reassign_render(
+            decodedCols,
+            FLOOR_DB, CEIL_DB,
+            ref, floorValue, DB_MULT,
+            this.lutPtr, this.outPtr,
+        );
     }
 
     private drawGrid(): void {
@@ -350,6 +454,41 @@ export class SpectrogramAnalyzer implements FrameConsumer, Analyzer {
         const totalFrames = Math.ceil((this.durationSeconds * this.sampleRate) / HOP);
         const totalCols = Math.min(MAX_COLS, Math.ceil(totalFrames / this.framesPerCol));
         return Math.max(decodedCols, totalCols);
+    }
+
+    private layoutCols(decodedCols: number, knownTotalCols?: number): {
+        totalCols: number;
+        visibleCols: number;
+        sourceStartCol: number;
+        sourceWidthCols: number;
+    } {
+        const totalCols = knownTotalCols ?? this.totalColsForLayout(decodedCols);
+        if (!this.viewport || this.sampleRate <= 0) {
+            return {
+                totalCols,
+                visibleCols: totalCols,
+                sourceStartCol: 0,
+                sourceWidthCols: decodedCols,
+            };
+        }
+        const totalSamples = Math.max(1, this.viewport.totalSamples);
+        const startRatio = this.viewport.startSample / totalSamples;
+        const endRatio = this.viewport.endSample / totalSamples;
+        const visibleCols = Math.max(1, Math.round((endRatio - startRatio) * totalCols));
+        const sourceStartCol = Math.max(
+            0,
+            Math.min(decodedCols - 1, Math.floor(startRatio * totalCols)),
+        );
+        const sourceEndCol = Math.max(
+            sourceStartCol + 1,
+            Math.min(decodedCols, Math.ceil(endRatio * totalCols)),
+        );
+        return {
+            totalCols,
+            visibleCols,
+            sourceStartCol,
+            sourceWidthCols: sourceEndCol - sourceStartCol,
+        };
     }
 }
 

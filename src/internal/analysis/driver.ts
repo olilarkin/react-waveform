@@ -2,10 +2,14 @@ import { AnalysisPipeline } from "./pipeline";
 import { FrameRouter } from "./frame-router";
 import { LoudnessAnalyzer, type LoudnessSummary } from "./loudness";
 import { SampleStatsAnalyzer } from "./sample-stats";
-import { SpectrogramAnalyzer } from "./spectrogram";
+import {
+    SpectrogramAnalyzer,
+    type SerializedSpectrogramOverview,
+} from "./spectrogram";
 import { TimeSeriesStore } from "./time-series";
 import { WaveformBandEnergyAnalyzer } from "./waveform-band-energy";
 import { WaveformPeaksAnalyzer } from "./waveform-peaks";
+import type { SerializedWaveformPyramid } from "./waveform-pyramid";
 import { isMediabunnySupported, type AudioFormat } from "../audio-formats";
 import { shouldApplyFinalDuration } from "./duration-correction";
 import { instantiate as instantiateDsp } from "../dsp/dsp-loader";
@@ -14,6 +18,7 @@ import { createChunkStore, type ChunkStore } from "../chunk-store";
 import { createChunkBus, type ChunkBus } from "../chunk-bus";
 import { createChunkedSource } from "../chunked-source";
 import type { Source } from "mediabunny";
+import type { TimelineViewport } from "../viewport";
 
 export type InitMsg = {
     type: "init";
@@ -35,6 +40,12 @@ export type ChunkMsg = {
 };
 
 export type ThemeMsg = { type: "theme"; theme: "light" | "dark" };
+export type ViewportMsg = { type: "viewport"; viewport: TimelineViewport };
+export type HydrateWaveformMsg = {
+    type: "hydrate-analysis";
+    waveform?: SerializedWaveformPyramid;
+    spectrogram?: SerializedSpectrogramOverview;
+};
 
 export type ResizeMsg = {
     type: "resize";
@@ -67,7 +78,9 @@ export type AnalysisInMsg =
     | SpectrogramCanvasMsg
     | SpectrogramResizeMsg
     | QueryAtMsg
-    | ThemeMsg;
+    | ThemeMsg
+    | ViewportMsg
+    | HydrateWaveformMsg;
 
 export type LiveMetricsPayload = {
     samplePeak: number;
@@ -101,6 +114,11 @@ export type AnalysisOutMsg =
           values: QueryValues | null;
       }
     | { type: "error"; message: string }
+    | {
+          type: "analysis-cache";
+          waveform: SerializedWaveformPyramid;
+          spectrogram: SerializedSpectrogramOverview | null;
+      }
     | {
           type: "done";
           reason?: "unsupported";
@@ -220,6 +238,14 @@ export function createAnalysisDriver(opts: {
             case "theme":
                 waveform.setTheme(msg.theme);
                 break;
+            case "viewport":
+                waveform.setViewport(msg.viewport);
+                spectrogram.setViewport(msg.viewport);
+                break;
+            case "hydrate-analysis":
+                if (msg.waveform) waveform.hydrate(msg.waveform);
+                if (msg.spectrogram) spectrogram.hydrate(msg.spectrogram);
+                break;
         }
     }
 
@@ -251,6 +277,11 @@ export function createAnalysisDriver(opts: {
             loudnessSummary = loudness.summary();
             postLive();
             postFinal();
+            post({
+                type: "analysis-cache",
+                waveform: waveform.serialize(),
+                spectrogram: spectrogram.serialize(),
+            });
             post({
                 type: "done",
                 decodedSamples: pipeline.totalSamples,

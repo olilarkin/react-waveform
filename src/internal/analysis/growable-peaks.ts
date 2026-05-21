@@ -20,4 +20,20 @@ export class GrowablePeaks {
     maxAt(i: number): number {
         return this.buf[i * 2 + 1];
     }
+    minArray(): Float32Array {
+        const out = new Float32Array(this.count);
+        for (let i = 0; i < this.count; i++) out[i] = this.minAt(i);
+        return out;
+    }
+    maxArray(): Float32Array {
+        const out = new Float32Array(this.count);
+        for (let i = 0; i < this.count; i++) out[i] = this.maxAt(i);
+        return out;
+    }
+    static fromArrays(min: Float32Array, max: Float32Array): GrowablePeaks {
+        const count = Math.min(min.length, max.length);
+        const peaks = new GrowablePeaks(count);
+        for (let i = 0; i < count; i++) peaks.append(min[i], max[i]);
+        return peaks;
+    }
 }

@@ -11,6 +11,7 @@ import { createWebAudioPlayer, type WebAudioPlayer } from "./web-audio-player";
 import type { ChunkStore } from "./chunk-store";
 import type { ChunkBus } from "./chunk-bus";
 import type { ChunkLoader } from "./chunk-loader";
+import type { AnalysisCacheConfig, AnalysisCacheKeyInput } from "./analysis-cache";
 
 export type Player = {
     destroy(): void;
@@ -45,6 +46,10 @@ export type PlayerObserver = {
 
 export type PlayerOptions = {
     loopSelection?: boolean;
+    analysisCache?: {
+        config: AnalysisCacheConfig;
+        keyInput: AnalysisCacheKeyInput;
+    };
 };
 
 export async function createPlayer(
@@ -88,9 +93,6 @@ export async function createPlayer(
         regionEndEl,
         regionObserver,
     );
-    const seekBar: SeekBar = createSeekBar(audio, seekBarEl, loopRegion, timeDisplay.update, {
-        loopSelection: options.loopSelection,
-    });
     const waveform: Waveform = await createWaveform(
         chunkStore,
         chunkBus,
@@ -99,6 +101,15 @@ export async function createPlayer(
         seekBarEl,
         durationSeconds,
         durationExact,
+        options.analysisCache,
+    );
+    const seekBar: SeekBar = createSeekBar(
+        audio,
+        seekBarEl,
+        loopRegion,
+        timeDisplay.update,
+        { loopSelection: options.loopSelection },
+        (viewport) => waveform.setViewport(viewport),
     );
     const metrics: Metrics = createMetrics(waveform.worker, seekBarEl, audio);
     const spectrogram: Spectrogram = createSpectrogram(waveform.worker, spectrogramWrapEl);
@@ -150,6 +161,7 @@ export async function createPlayer(
         if (data.type === "live-metrics" || data.type === "final-metrics") {
             observer?.onLiveMetrics?.(data.metrics as LiveMetrics);
         } else if (data.type === "decoder-info") {
+            if (typeof data.sampleRate === "number") seekBar.setSampleRate(data.sampleRate);
             observer?.onDecoderInfo?.(data.channels, data.sampleRate);
         } else if (data.type === "query-result") {
             if (typeof data.id === "number" && data.id < 0) {

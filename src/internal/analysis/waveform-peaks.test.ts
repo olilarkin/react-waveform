@@ -23,10 +23,10 @@ describe("WaveformPeaksAnalyzer (data path, no canvas)", () => {
         expect(a.peakCount).toBe(0);
     });
 
-    it("produces exactly one bucket when fed samplesPerBucket samples (round(44100/200) = 221)", () => {
+    it("produces exactly one base bucket when fed 32 samples", () => {
         const a = new WaveformPeaksAnalyzer();
         a.init(44100, 1);
-        feedSamples(a, [new Array(221).fill(0.5)]);
+        feedSamples(a, [new Array(32).fill(0.5)]);
         expect(a.peakCount).toBe(1);
         expect(a.minAt(0)).toBeCloseTo(0.5);
         expect(a.maxAt(0)).toBeCloseTo(0.5);
@@ -35,7 +35,7 @@ describe("WaveformPeaksAnalyzer (data path, no canvas)", () => {
     it("captures min and max within a bucket from alternating samples", () => {
         const a = new WaveformPeaksAnalyzer();
         a.init(44100, 1);
-        const samples = new Array(221)
+        const samples = new Array(32)
             .fill(0)
             .map((_, i) => (i % 2 === 0 ? 0.7 : -0.4));
         feedSamples(a, [samples]);
@@ -47,8 +47,8 @@ describe("WaveformPeaksAnalyzer (data path, no canvas)", () => {
         const a = new WaveformPeaksAnalyzer();
         a.init(44100, 2);
         feedSamples(a, [
-            new Array(221).fill(0.6),
-            new Array(221).fill(-0.8),
+            new Array(32).fill(0.6),
+            new Array(32).fill(-0.8),
         ]);
         expect(a.maxAt(0)).toBeCloseTo(0.6);
         expect(a.minAt(0)).toBeCloseTo(-0.8);
@@ -57,7 +57,7 @@ describe("WaveformPeaksAnalyzer (data path, no canvas)", () => {
     it("does not emit a partial bucket until finalize is called", () => {
         const a = new WaveformPeaksAnalyzer();
         a.init(44100, 1);
-        feedSamples(a, [new Array(100).fill(0.3)]);
+        feedSamples(a, [new Array(16).fill(0.3)]);
         expect(a.peakCount).toBe(0);
         a.finalize();
         expect(a.peakCount).toBe(1);
@@ -67,9 +67,9 @@ describe("WaveformPeaksAnalyzer (data path, no canvas)", () => {
     it("accumulates partial chunks into the same bucket across feeds", () => {
         const a = new WaveformPeaksAnalyzer();
         a.init(44100, 1);
-        feedSamples(a, [new Array(100).fill(0.2)], 44100, 0);
+        feedSamples(a, [new Array(10).fill(0.2)], 44100, 0);
         expect(a.peakCount).toBe(0);
-        feedSamples(a, [new Array(121).fill(-0.3)], 44100, 100);
+        feedSamples(a, [new Array(22).fill(-0.3)], 44100, 10);
         expect(a.peakCount).toBe(1);
         expect(a.maxAt(0)).toBeCloseTo(0.2);
         expect(a.minAt(0)).toBeCloseTo(-0.3);
@@ -79,8 +79,8 @@ describe("WaveformPeaksAnalyzer (data path, no canvas)", () => {
         const a = new WaveformPeaksAnalyzer();
         a.init(44100, 1);
         const samples = [
-            ...new Array(221).fill(0.4),
-            ...new Array(221).fill(0.8),
+            ...new Array(32).fill(0.4),
+            ...new Array(32).fill(0.8),
         ];
         feedSamples(a, [samples]);
         expect(a.peakCount).toBe(2);
@@ -97,10 +97,10 @@ describe("WaveformPeaksAnalyzer (data path, no canvas)", () => {
         expect(a.peakCount).toBe(0);
     });
 
-    it("derives samplesPerBucket from sample rate (48 kHz → 240 samples)", () => {
+    it("uses a fixed 32-sample base bucket independent of sample rate", () => {
         const a = new WaveformPeaksAnalyzer();
         a.init(48000, 1);
-        feedSamples(a, [new Array(240).fill(0.9)], 48000);
+        feedSamples(a, [new Array(32).fill(0.9)], 48000);
         expect(a.peakCount).toBe(1);
         expect(a.maxAt(0)).toBeCloseTo(0.9);
     });
@@ -112,13 +112,13 @@ describe("WaveformPeaksAnalyzer (data path, no canvas)", () => {
             feedSamples(a, [new Array(220).fill(0.5)]);
             a.finalize();
         }).not.toThrow();
-        expect(a.peakCount).toBe(1);
+        expect(a.peakCount).toBe(7);
     });
 
     it("handles silence (all-zero samples) without emitting NaN peaks", () => {
         const a = new WaveformPeaksAnalyzer();
         a.init(44100, 1);
-        feedSamples(a, [new Array(221).fill(0)]);
+        feedSamples(a, [new Array(32).fill(0)]);
         expect(a.peakCount).toBe(1);
         expect(a.minAt(0)).toBe(0);
         expect(a.maxAt(0)).toBe(0);

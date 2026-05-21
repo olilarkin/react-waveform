@@ -15,6 +15,10 @@ import {
 } from "../internal/source-loader";
 import { formatTime } from "../internal/time-display";
 import type { LiveMetrics } from "../internal/metrics";
+import {
+    normalizeAnalysisCacheOptions,
+    type AnalysisCacheOptions,
+} from "../internal/analysis-cache";
 
 export type { AudioSourceInput, AudioSourceMetadata };
 export type { LiveMetrics as WaveformSpectrogramMetrics };
@@ -60,6 +64,7 @@ export type WaveformSpectrogramPlayerProps = {
     loopSelection?: boolean;
     defaultViewMode?: WaveformSpectrogramViewMode;
     autoPlay?: boolean;
+    analysisCache?: AnalysisCacheOptions;
     className?: string;
     style?: CSSProperties;
     onReady?(info: WaveformSpectrogramReadyInfo): void;
@@ -82,6 +87,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         loopSelection = true,
         defaultViewMode = "both",
         autoPlay = false,
+        analysisCache = true,
         className,
         style,
         onReady,
@@ -238,7 +244,18 @@ export const WaveformSpectrogramPlayer = forwardRef<
                             setAnalysisReady(true);
                         },
                     },
-                    { loopSelection },
+                    {
+                        loopSelection,
+                        analysisCache: {
+                            config: normalizeAnalysisCacheOptions(analysisCache),
+                            keyInput: {
+                                name: loaded.name,
+                                sizeBytes: loaded.sizeBytes,
+                                mimeType: loaded.mimeType,
+                                durationSeconds: null,
+                            },
+                        },
+                    },
                 );
                 if (cancelled) {
                     player.destroy();
@@ -290,6 +307,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         metadata,
         loopSelection,
         autoPlay,
+        analysisCache,
         onReady,
         onPlaybackChange,
         onPositionChange,

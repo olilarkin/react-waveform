@@ -1,9 +1,17 @@
 import { formatTime } from "./time-display";
 import type { WebAudioPlayer } from "./web-audio-player";
+import {
+    fullViewport,
+    sampleToVisibleProgress,
+    secondsToSample,
+    type TimelineViewport,
+} from "./viewport";
 
 export type LoopRegion = {
     setPreview(p1: number, p2: number): void;
+    setPreviewSeconds(startSec: number, endSec: number): void;
     setRegion(startSec: number, endSec: number): void;
+    setViewport(viewport: TimelineViewport | null): void;
     clearRegion(): void;
     destroy(): void;
 };
@@ -33,10 +41,31 @@ export function createLoopRegion(
     observer?: RegionObserver,
 ): LoopRegion {
     let hasRegion = false;
+    let regionStartSec = 0;
+    let regionEndSec = 0;
+    let viewport: TimelineViewport | null = null;
 
     const setVars = (start: number, end: number) => {
         regionEl.style.setProperty("--loop-start", String(start));
         regionEl.style.setProperty("--loop-end", String(end));
+    };
+
+    const visibleProgressForSeconds = (seconds: number): number => {
+        const { duration } = audio;
+        if (!Number.isFinite(duration) || duration <= 0) return 0;
+        const activeViewport =
+            viewport ??
+            fullViewport(1, Math.max(1, Math.round(duration)));
+        const sample = secondsToSample(seconds, activeViewport.sampleRate);
+        return sampleToVisibleProgress(sample, activeViewport);
+    };
+
+    const updateRegionDisplay = () => {
+        if (!hasRegion) return;
+        const start = visibleProgressForSeconds(regionStartSec);
+        const end = visibleProgressForSeconds(regionEndSec);
+        setVars(start, end);
+        regionEl.hidden = end <= 0 || start >= 1;
     };
 
     regionEl.hidden = true;
@@ -46,14 +75,20 @@ export function createLoopRegion(
     return {
         setPreview(p1, p2) {
             const { start, end } = normalizeRegion(p1, p2);
+            const { duration } = audio;
+            this.setPreviewSeconds(start * duration, end * duration);
+        },
+        setPreviewSeconds(startSec, endSec) {
+            const start = visibleProgressForSeconds(startSec);
+            const end = visibleProgressForSeconds(endSec);
             setVars(start, end);
             regionEl.hidden = false;
             const { duration } = audio;
             if (Number.isFinite(duration) && duration > 0) {
-                startEl.textContent = formatTime(start * duration);
-                endEl.textContent = formatTime(end * duration);
+                startEl.textContent = formatTime(startSec);
+                endEl.textContent = formatTime(endSec);
                 statsEl.hidden = false;
-                observer?.onPreview?.(start * duration, end * duration);
+                observer?.onPreview?.(startSec, endSec);
             }
         },
         setRegion(startSec, endSec) {
@@ -67,16 +102,23 @@ export function createLoopRegion(
             const start = Math.min(startClamped, endClamped);
             const end = Math.max(startClamped, endClamped);
             hasRegion = true;
+            regionStartSec = start;
+            regionEndSec = end;
             audio.setLoopRegion(start, end);
-            setVars(start / duration, end / duration);
-            regionEl.hidden = false;
+            updateRegionDisplay();
             startEl.textContent = formatTime(start);
             endEl.textContent = formatTime(end);
             statsEl.hidden = false;
             observer?.onCommit?.(start, end);
         },
+        setViewport(nextViewport) {
+            viewport = nextViewport;
+            updateRegionDisplay();
+        },
         clearRegion() {
             hasRegion = false;
+            regionStartSec = 0;
+            regionEndSec = 0;
             audio.clearLoopRegion();
             regionEl.hidden = true;
             statsEl.hidden = true;

@@ -13,6 +13,7 @@ const pause = vi.fn();
 const setRegion = vi.fn();
 const clearRegion = vi.fn();
 let latestObserver: { onAnalysisDone?: () => void } | null = null;
+let latestOptions: unknown = null;
 const mockAudio = new EventTarget() as EventTarget & {
     duration: number;
     readyState: number;
@@ -37,6 +38,7 @@ vi.mock("../internal/source-loader", () => ({
 vi.mock("../internal/player", () => ({
     createPlayer: vi.fn(async (...args: unknown[]) => {
         latestObserver = args[12] as typeof latestObserver;
+        latestOptions = args[13];
         return {
             destroy,
             audio: mockAudio,
@@ -56,6 +58,7 @@ beforeEach(() => {
     setRegion.mockClear();
     clearRegion.mockClear();
     latestObserver = null;
+    latestOptions = null;
     mockAudio.duration = 12.5;
     mockAudio.readyState = 1;
     mockAudio.currentTime = 0;
@@ -103,6 +106,20 @@ test("loads source and exposes imperative controls", async () => {
     );
 
     await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    expect(latestOptions).toMatchObject({
+        loopSelection: true,
+        analysisCache: {
+            config: {
+                enabled: true,
+                namespace: "default",
+            },
+            keyInput: {
+                name: "fixture.wav",
+                sizeBytes: 1234,
+                mimeType: "audio/wav",
+            },
+        },
+    });
     mockAudio.dispatchEvent(new Event("loadedmetadata"));
 
     await waitFor(() =>

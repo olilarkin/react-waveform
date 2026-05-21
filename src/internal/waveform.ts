@@ -7,8 +7,21 @@ import { getTheme, subscribeTheme } from "./theme";
 import type { ChunkStore } from "./chunk-store";
 import type { ChunkBus, ChunkEvent } from "./chunk-bus";
 import type { ChunkLoader } from "./chunk-loader";
+import {
+    createAnalysisCacheStore,
+    estimateSpectrogramBytes,
+    estimateWaveformBytes,
+    makeAnalysisCacheKey,
+    type AnalysisCacheConfig,
+    type AnalysisCacheKeyInput,
+} from "./analysis-cache";
+import type { TimelineViewport } from "./viewport";
 
-export type Waveform = { destroy(): void; worker: AnalysisWorker };
+export type Waveform = {
+    destroy(): void;
+    worker: AnalysisWorker;
+    setViewport(viewport: TimelineViewport): void;
+};
 
 export async function createWaveform(
     chunkStore: ChunkStore,
@@ -18,6 +31,10 @@ export async function createWaveform(
     seekBarEl: HTMLElement,
     durationSeconds: number | null,
     durationExact: boolean,
+    cache?: {
+        config: AnalysisCacheConfig;
+        keyInput: AnalysisCacheKeyInput;
+    },
 ): Promise<Waveform> {
     // transferControlToOffscreen can only be called once per HTMLCanvasElement.
     // Replace the existing #waveform with a fresh canvas so subsequent loads
@@ -46,6 +63,20 @@ export async function createWaveform(
         },
         [offscreen],
     );
+
+    const cacheStore = cache ? createAnalysisCacheStore(cache.config) : null;
+    const cacheKey = cache ? makeAnalysisCacheKey(cache.keyInput) : null;
+    const cacheNamespace = cache?.config.namespace;
+    if (cacheStore && cacheKey) {
+        const entry = await cacheStore.load(cacheKey);
+        if (entry?.waveform || entry?.spectrogram) {
+            worker.postMessage({
+                type: "hydrate-analysis",
+                waveform: entry.waveform,
+                spectrogram: entry.spectrogram,
+            });
+        }
+    }
 
     // Forward already-loaded chunks at init time, then each subsequent arrival
     // via the chunk bus.
@@ -76,6 +107,16 @@ export async function createWaveform(
         const data = e.data;
         if (data && data.type === "request-range") {
             loader.request(data.start as number, data.end as number);
+        } else if (data && data.type === "analysis-cache" && cacheStore && cacheKey && cacheNamespace) {
+            const waveform = data.waveform;
+            const spectrogram = data.spectrogram;
+            void cacheStore.save({
+                key: cacheKey,
+                namespace: cacheNamespace,
+                bytes: estimateWaveformBytes(waveform) + estimateSpectrogramBytes(spectrogram),
+                waveform,
+                spectrogram,
+            });
         }
     };
     worker.addEventListener("message", onWorkerMessage);
@@ -122,6 +163,9 @@ export async function createWaveform(
 
     return {
         worker,
+        setViewport(viewport) {
+            worker.postMessage({ type: "viewport", viewport });
+        },
         destroy() {
             ro.disconnect();
             if (pendingResizeRaf !== 0) {
