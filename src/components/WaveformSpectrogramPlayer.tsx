@@ -83,6 +83,11 @@ export type WaveformPlayheadFollowOptions = {
     edgeFraction?: number;
 };
 
+export type WaveformMarkerSnapOptions = {
+    enabled?: boolean;
+    radiusPx?: number;
+};
+
 export type WaveformLocators = {
     leftSeconds: number;
     rightSeconds: number;
@@ -122,6 +127,7 @@ export type WaveformSpectrogramPlayerProps = {
     analysisCache?: AnalysisCacheOptions;
     followPlayback?: boolean | WaveformPlayheadFollowOptions;
     markerLayers?: WaveformMarkerLayer[];
+    snapToMarkers?: boolean | WaveformMarkerSnapOptions;
     range?: WaveformRangeSelection;
     defaultRange?: WaveformRangeSelection;
     locators?: WaveformLocators;
@@ -156,6 +162,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         analysisCache = true,
         followPlayback = false,
         markerLayers = [],
+        snapToMarkers = false,
         range,
         defaultRange = null,
         locators,
@@ -203,6 +210,10 @@ export const WaveformSpectrogramPlayer = forwardRef<
     const locatorOptions = normalizeLocatorOptions(locatorControls);
     const effectiveRangeSelection = rangeSelection ?? loopSelection ?? false;
     const effectiveLoopPlayback = loopPlayback ?? loopSelection ?? false;
+    const snapMarkerSeconds = useMemo(
+        () => markerLayerSeconds(markerLayers, duration),
+        [markerLayers, duration],
+    );
 
     const commitRange = (nextRange: WaveformRangeSelection) => {
         appliedRangeKeyRef.current = rangeKey(nextRange);
@@ -409,6 +420,8 @@ export const WaveformSpectrogramPlayer = forwardRef<
                         rangeSelection: effectiveRangeSelection,
                         loopPlayback: effectiveLoopPlayback,
                         followPlayback,
+                        snapToMarkers,
+                        snapMarkers: snapMarkerSeconds,
                         analysisCache: {
                             config: normalizeAnalysisCacheOptions(analysisCache),
                             keyInput: {
@@ -473,6 +486,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         autoPlay,
         analysisCache,
         followPlayback,
+        snapToMarkers,
         onReady,
         onPlaybackChange,
         onPositionChange,
@@ -496,6 +510,10 @@ export const WaveformSpectrogramPlayer = forwardRef<
         }
         appliedRangeKeyRef.current = nextKey;
     }, [activeRange, duration]);
+
+    useEffect(() => {
+        playerRef.current?.setSnapMarkers(snapMarkerSeconds);
+    }, [snapMarkerSeconds]);
 
     const rootClassName = ["wr-player", className].filter(Boolean).join(" ");
     const title = loadedName ?? "Audio";
@@ -840,6 +858,30 @@ function markerSample(
         return Math.max(0, Math.min(1, marker.normalized)) * viewport.totalSamples;
     }
     return null;
+}
+
+function markerLayerSeconds(
+    layers: WaveformMarkerLayer[],
+    duration: number,
+): number[] {
+    if (!Array.isArray(layers) || layers.length === 0) return [];
+    return layers.flatMap((layer) => {
+        if (layer.visible === false) return [];
+        return layer.markers.flatMap((marker): number[] => {
+            if (typeof marker.seconds === "number" && Number.isFinite(marker.seconds)) {
+                return [Math.max(0, marker.seconds)];
+            }
+            if (
+                typeof marker.normalized === "number" &&
+                Number.isFinite(marker.normalized) &&
+                Number.isFinite(duration) &&
+                duration > 0
+            ) {
+                return [Math.max(0, Math.min(1, marker.normalized)) * duration];
+            }
+            return [];
+        });
+    });
 }
 
 function destroyPlayer(ref: { current: Player | null }): void {

@@ -46,6 +46,7 @@ export function AudioInspector() {
         rangeSelection
         loopPlayback
         followPlayback={{ enabled: true, edgeFraction: 0.18 }}
+        snapToMarkers
         defaultRange={{ startSeconds: 4, endSeconds: 12 }}
         locatorControls
         defaultLocators={{ leftSeconds: 4, rightSeconds: 12 }}
@@ -84,6 +85,7 @@ export function AudioInspector() {
 - `autoPlay?: boolean` defaults to `false`
 - `followPlayback?: boolean | { enabled?: boolean; edgeFraction?: number }` defaults to `false`
 - `markerLayers?: WaveformMarkerLayer[]` defaults to `[]`
+- `snapToMarkers?: boolean | { enabled?: boolean; radiusPx?: number }` defaults to `false`
 - `locators?: { leftSeconds: number; rightSeconds: number } | null`
 - `defaultLocators?: { leftSeconds: number; rightSeconds: number } | null`
 - `locatorControls?: boolean | { enabled?: boolean; color?: string; showLabels?: boolean }` defaults to `false`
@@ -125,6 +127,8 @@ player.current?.goToLeftLocator();
 ## Marker Layers
 
 `markerLayers` lets consumers render any number of host-owned timeline overlays, such as detected beats, cue points, or analysis landmarks. Markers can be expressed in seconds or as a normalized `0...1` file position. The component maps them through the same viewport as the waveform, so they stay aligned while users zoom.
+
+When `snapToMarkers` is enabled, seek taps and range endpoints snap to nearby markers using a screen-space radius. The default snap radius is `12px`, so snap behavior remains local as users zoom.
 
 ```tsx
 <WaveformSpectrogramPlayer

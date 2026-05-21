@@ -7,6 +7,7 @@ export {
     type WaveformMarker,
     type WaveformMarkerLane,
     type WaveformMarkerLayer,
+    type WaveformMarkerSnapOptions,
     type WaveformPlayheadFollowOptions,
     type WaveformRangeSelection,
     type WaveformSpectrogramError,

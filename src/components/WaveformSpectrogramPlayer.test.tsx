@@ -13,6 +13,7 @@ const pause = vi.fn();
 const zoomIn = vi.fn();
 const zoomOut = vi.fn();
 const resetZoom = vi.fn();
+const setSnapMarkers = vi.fn();
 const setRegion = vi.fn();
 const clearRegion = vi.fn();
 const getRegion = vi.fn(() => null);
@@ -60,6 +61,7 @@ vi.mock("../internal/player", () => ({
             zoomIn,
             zoomOut,
             resetZoom,
+            setSnapMarkers,
             loopRegion: {
                 setRegion,
                 clearRegion,
@@ -76,6 +78,7 @@ beforeEach(() => {
     zoomIn.mockClear();
     zoomOut.mockClear();
     resetZoom.mockClear();
+    setSnapMarkers.mockClear();
     setRegion.mockClear();
     clearRegion.mockClear();
     getRegion.mockClear();
@@ -309,6 +312,49 @@ test("renders marker layers in sync with viewport changes", async () => {
     expect(container.querySelector("[data-marker-id='beat-2']")).toBeNull();
     expect(container.querySelector("[data-layer-id='hidden']")).toBeNull();
     expect(screen.getByText("1")).not.toBeNull();
+});
+
+test("passes marker snap options and updates snap markers from marker layers", async () => {
+    const source = new Blob(["data"], { type: "audio/wav" });
+    const { rerender } = render(
+        <WaveformSpectrogramPlayer
+            source={source}
+            snapToMarkers={{ enabled: true, radiusPx: 9 }}
+            markerLayers={[
+                {
+                    id: "beats",
+                    markers: [
+                        { id: "one", seconds: 1 },
+                        { id: "half", normalized: 0.5 },
+                    ],
+                },
+            ]}
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    expect(latestOptions).toMatchObject({
+        snapToMarkers: { enabled: true, radiusPx: 9 },
+        snapMarkers: [1],
+    });
+
+    mockAudio.dispatchEvent(new Event("loadedmetadata"));
+    await waitFor(() => expect(setSnapMarkers).toHaveBeenCalledWith([1, 6.25]));
+
+    rerender(
+        <WaveformSpectrogramPlayer
+            source={source}
+            snapToMarkers={{ enabled: true, radiusPx: 9 }}
+            markerLayers={[
+                {
+                    id: "beats",
+                    markers: [{ id: "two", seconds: 2 }],
+                },
+            ]}
+        />,
+    );
+
+    await waitFor(() => expect(setSnapMarkers).toHaveBeenCalledWith([2]));
 });
 
 test("renders locators and exposes locator controls", async () => {

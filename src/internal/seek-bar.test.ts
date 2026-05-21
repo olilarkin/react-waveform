@@ -4,6 +4,7 @@ import {
     followViewportForSample,
     gestureKind,
     rangeEditHitTest,
+    snapSecondsToMarker,
 } from "./seek-bar";
 import type { LoopRegion } from "./loop-region";
 import type { WebAudioPlayer } from "./web-audio-player";
@@ -69,6 +70,20 @@ describe("rangeEditHitTest", () => {
         expect(rangeEditHitTest(0.595, 0.2, 0.6, 400)).toBe("end");
         expect(rangeEditHitTest(0.4, 0.2, 0.6, 400)).toBe("move");
         expect(rangeEditHitTest(0.8, 0.2, 0.6, 400)).toBe("create");
+    });
+});
+
+describe("snapSecondsToMarker", () => {
+    it("snaps to a marker inside the zoom-relative radius", () => {
+        const viewport = {
+            startSample: 0,
+            endSample: 1000,
+            sampleRate: 100,
+            totalSamples: 1000,
+        };
+
+        expect(snapSecondsToMarker(4.95, viewport, [5], 100, 12)).toBe(5);
+        expect(snapSecondsToMarker(4.5, viewport, [5], 100, 4)).toBe(4.5);
     });
 });
 
@@ -243,6 +258,68 @@ describe("createSeekBar wheel zoom", () => {
         expect(loopRegion.setPreviewSeconds).toHaveBeenCalledWith(3, 7);
         expect(loopRegion.setRegion).toHaveBeenCalledWith(3, 7);
         expect(audio.currentTime).toBe(0);
+
+        seekBar.destroy();
+    });
+
+    it("snaps a new range endpoint to nearby markers", () => {
+        const audio = new EventTarget() as WebAudioPlayer;
+        Object.assign(audio, {
+            duration: 10,
+            currentTime: 0,
+            paused: true,
+            readyState: 1,
+            error: null,
+            loop: false,
+            pause: vi.fn(),
+            play: vi.fn(),
+            destroy: vi.fn(),
+            setLoopRegion: vi.fn(),
+            clearLoopRegion: vi.fn(),
+        });
+        const seekBarEl = document.createElement("div");
+        seekBarEl.getBoundingClientRect = () =>
+            ({
+                left: 0,
+                width: 100,
+                top: 0,
+                right: 100,
+                bottom: 20,
+                height: 20,
+                x: 0,
+                y: 0,
+                toJSON: () => ({}),
+            }) as DOMRect;
+        seekBarEl.setPointerCapture = vi.fn();
+        seekBarEl.hasPointerCapture = vi.fn(() => true);
+        seekBarEl.releasePointerCapture = vi.fn();
+        const loopRegion: LoopRegion = {
+            setPreview: vi.fn(),
+            setPreviewSeconds: vi.fn(),
+            setRegion: vi.fn(),
+            getRegion: vi.fn(() => null),
+            setViewport: vi.fn(),
+            clearRegion: vi.fn(),
+            destroy: vi.fn(),
+        };
+        const seekBar = createSeekBar(
+            audio,
+            seekBarEl,
+            loopRegion,
+            undefined,
+            {
+                rangeSelection: true,
+                snapToMarkers: true,
+                snapMarkers: [2, 5],
+            },
+        );
+
+        seekBarEl.dispatchEvent(pointerEvent("pointerdown", 19));
+        seekBarEl.dispatchEvent(pointerEvent("pointermove", 49));
+        seekBarEl.dispatchEvent(pointerEvent("pointerup", 49));
+
+        expect(loopRegion.setRegion).toHaveBeenCalledWith(2, 5);
+        expect(audio.currentTime).toBe(2);
 
         seekBar.destroy();
     });

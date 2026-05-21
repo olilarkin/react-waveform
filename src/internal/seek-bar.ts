@@ -16,6 +16,7 @@ import {
 export type SeekBar = {
     setSampleRate(sampleRate: number): void;
     setViewport(viewport: TimelineViewport): void;
+    setSnapMarkers(markersSeconds: number[]): void;
     zoomAtProgress(progress: number, scale: number): void;
     zoomAtPlayhead(scale: number): void;
     resetViewport(): void;
@@ -29,8 +30,14 @@ export type PlayheadFollowOptions = {
     edgeFraction?: number;
 };
 
+export type MarkerSnapOptions = {
+    enabled?: boolean;
+    radiusPx?: number;
+};
+
 const LOOP_DRAG_PX = 4;
 const RANGE_HANDLE_HIT_PX = 8;
+const DEFAULT_MARKER_SNAP_RADIUS_PX = 12;
 const FULL_VIEW_SNAP_FRACTION = 0.98;
 const DEFAULT_FOLLOW_EDGE_FRACTION = 0.18;
 
@@ -84,6 +91,33 @@ export function rangeEditHitTest(
     return "create";
 }
 
+export function snapSecondsToMarker(
+    seconds: number,
+    viewport: TimelineViewport,
+    markersSeconds: readonly number[],
+    widthPx: number,
+    radiusPx: number = DEFAULT_MARKER_SNAP_RADIUS_PX,
+): number {
+    if (markersSeconds.length === 0 || widthPx <= 0) return seconds;
+    const targetSample = seconds * viewport.sampleRate;
+    const radiusSamples = (viewportSpan(viewport) / widthPx) * Math.max(0, radiusPx);
+    let bestSeconds = seconds;
+    let bestDistance = radiusSamples + 1;
+    for (const markerSeconds of markersSeconds) {
+        if (!Number.isFinite(markerSeconds)) continue;
+        const markerSample = markerSeconds * viewport.sampleRate;
+        if (markerSample < viewport.startSample || markerSample > viewport.endSample) {
+            continue;
+        }
+        const distance = Math.abs(markerSample - targetSample);
+        if (distance <= radiusSamples && distance < bestDistance) {
+            bestSeconds = markerSeconds;
+            bestDistance = distance;
+        }
+    }
+    return bestSeconds;
+}
+
 export function createSeekBar(
     audio: WebAudioPlayer,
     seekBarEl: HTMLElement,
@@ -93,6 +127,8 @@ export function createSeekBar(
         rangeSelection?: boolean;
         loopSelection?: boolean;
         followPlayback?: boolean | PlayheadFollowOptions;
+        snapToMarkers?: boolean | MarkerSnapOptions;
+        snapMarkers?: number[];
     } = {},
     onViewportChange?: (
         viewport: TimelineViewport,
@@ -101,6 +137,8 @@ export function createSeekBar(
 ): SeekBar {
     const rangeSelection = options.rangeSelection ?? options.loopSelection ?? false;
     const followPlayback = normalizePlayheadFollowOptions(options.followPlayback);
+    const markerSnap = normalizeMarkerSnapOptions(options.snapToMarkers);
+    let snapMarkers = sanitizeSnapMarkers(options.snapMarkers);
     let rafId = 0;
     let gestureState: "idle" | "pressed" | "dragging" = "idle";
     let rangeEditMode: RangeEditHit = "create";
@@ -194,6 +232,24 @@ export function createSeekBar(
         return sampleToSeconds(visibleProgressToSample(progress, active), active.sampleRate);
     };
 
+    const visibleProgressToGestureSeconds = (
+        progress: number,
+        snapToMarkers: boolean,
+    ): number => {
+        const seconds = visibleProgressToSeconds(progress);
+        if (!snapToMarkers || !markerSnap.enabled) return seconds;
+        const active = ensureViewport();
+        if (!active) return seconds;
+        const rect = seekBarEl.getBoundingClientRect();
+        return snapSecondsToMarker(
+            seconds,
+            active,
+            snapMarkers,
+            rect.width,
+            markerSnap.radiusPx,
+        );
+    };
+
     const tick = () => {
         if (gestureState === "idle") {
             const { currentTime, duration } = audio;
@@ -271,9 +327,12 @@ export function createSeekBar(
         gestureState = "pressed";
         downX = e.clientX;
         downProgress = pointerToProgress(e);
-        downSeconds = visibleProgressToSeconds(downProgress);
         const existingRegion = loopRegion.getRegion();
         rangeEditMode = rangeSelection ? currentRangeEditHit(downProgress) : "create";
+        downSeconds = visibleProgressToGestureSeconds(
+            downProgress,
+            rangeEditMode !== "move",
+        );
         if (existingRegion && rangeEditMode !== "create") {
             downRegionStart = existingRegion.startSeconds;
             downRegionEnd = existingRegion.endSeconds;
@@ -300,7 +359,12 @@ export function createSeekBar(
         }
         if (gestureState === "dragging") {
             if (rangeSelection) {
-                previewRangeEdit(visibleProgressToSeconds(pointerToProgress(e)));
+                previewRangeEdit(
+                    visibleProgressToGestureSeconds(
+                        pointerToProgress(e),
+                        rangeEditMode !== "move",
+                    ),
+                );
             }
         }
     };
@@ -371,7 +435,12 @@ export function createSeekBar(
         if (!Number.isFinite(duration) || duration <= 0) return;
         if (wasDragging) {
             if (rangeSelection) {
-                const startSeconds = commitRangeEdit(visibleProgressToSeconds(pointerToProgress(e)));
+                const startSeconds = commitRangeEdit(
+                    visibleProgressToGestureSeconds(
+                        pointerToProgress(e),
+                        rangeEditMode !== "move",
+                    ),
+                );
                 if (rangeEditMode === "create") {
                     audio.currentTime = startSeconds;
                     setProgress(secondsToVisibleProgress(startSeconds));
@@ -449,6 +518,9 @@ export function createSeekBar(
         setViewport(nextViewport) {
             publishViewport(nextViewport, "settled");
         },
+        setSnapMarkers(markersSeconds) {
+            snapMarkers = sanitizeSnapMarkers(markersSeconds);
+        },
         zoomAtProgress(progress, scale) {
             applyZoomAtProgress(progress, scale);
         },
@@ -494,6 +566,36 @@ function normalizePlayheadFollowOptions(
         };
     }
     return { enabled: false, edgeFraction: DEFAULT_FOLLOW_EDGE_FRACTION };
+}
+
+function normalizeMarkerSnapOptions(
+    options: boolean | MarkerSnapOptions | undefined,
+): Required<MarkerSnapOptions> {
+    if (options === true) {
+        return { enabled: true, radiusPx: DEFAULT_MARKER_SNAP_RADIUS_PX };
+    }
+    if (typeof options === "object" && options !== null) {
+        return {
+            enabled: options.enabled !== false,
+            radiusPx: sanitizeMarkerSnapRadius(options.radiusPx),
+        };
+    }
+    return { enabled: false, radiusPx: DEFAULT_MARKER_SNAP_RADIUS_PX };
+}
+
+function sanitizeMarkerSnapRadius(radiusPx: number | undefined): number {
+    if (typeof radiusPx !== "number" || !Number.isFinite(radiusPx)) {
+        return DEFAULT_MARKER_SNAP_RADIUS_PX;
+    }
+    return Math.max(1, Math.min(64, radiusPx));
+}
+
+function sanitizeSnapMarkers(markersSeconds: readonly number[] | undefined): number[] {
+    if (!Array.isArray(markersSeconds)) return [];
+    return markersSeconds
+        .filter((seconds) => Number.isFinite(seconds) && seconds >= 0)
+        .slice()
+        .sort((a, b) => a - b);
 }
 
 function sanitizeFollowEdgeFraction(edgeFraction: number | undefined): number {

@@ -6,6 +6,7 @@ import { createMetrics, type LiveMetrics, type Metrics } from "./metrics";
 import {
     createSeekBar,
     type PlayheadFollowOptions,
+    type MarkerSnapOptions,
     type SeekBar,
     type ViewportInteraction,
 } from "./seek-bar";
@@ -27,6 +28,7 @@ export type Player = {
     zoomIn(): void;
     zoomOut(): void;
     resetZoom(): void;
+    setSnapMarkers(markersSeconds: number[]): void;
 };
 
 export type PlayerPositionSamples = {
@@ -59,6 +61,8 @@ export type PlayerOptions = {
     loopPlayback?: boolean;
     loopSelection?: boolean;
     followPlayback?: boolean | PlayheadFollowOptions;
+    snapToMarkers?: boolean | MarkerSnapOptions;
+    snapMarkers?: number[];
     analysisCache?: {
         config: AnalysisCacheConfig;
         keyInput: AnalysisCacheKeyInput;
@@ -125,6 +129,8 @@ export async function createPlayer(
             rangeSelection: options.rangeSelection,
             loopSelection: options.loopSelection,
             followPlayback: options.followPlayback,
+            snapToMarkers: options.snapToMarkers,
+            snapMarkers: options.snapMarkers,
         },
         (viewport, interaction) => {
             waveform.setViewport(viewport, interaction);
@@ -246,6 +252,9 @@ export async function createPlayer(
         },
         resetZoom() {
             seekBar.resetViewport();
+        },
+        setSnapMarkers(markersSeconds) {
+            seekBar.setSnapMarkers(markersSeconds);
         },
         destroy() {
             // Tear down render layers (which may still hold the blob) before
