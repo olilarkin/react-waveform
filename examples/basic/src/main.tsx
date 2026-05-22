@@ -2,10 +2,14 @@ import { StrictMode, useCallback, useMemo, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
     WaveformSpectrogramPlayer,
+    type SpectrogramColorMap,
+    type SpectrogramOptions,
     type WaveformAppearanceOptions,
+    type WaveformDrawingMode,
     type WaveformLocators,
     type WaveformMarkerLayer,
     type WaveformRangeSelection,
+    type WaveformSection,
     type WaveformSpectrogramMetrics,
     type WaveformSpectrogramPlayerHandle,
     type WaveformSpectrogramReadyInfo,
@@ -60,6 +64,10 @@ function Demo() {
     const [locatorControls, setLocatorControls] = useState(true);
     const [analysisCache, setAnalysisCache] = useState(true);
     const [markersVisible, setMarkersVisible] = useState(true);
+    const [waveformDrawingMode, setWaveformDrawingMode] = useState<WaveformDrawingMode>("solid");
+    const [spectrogramColorMap, setSpectrogramColorMap] = useState<SpectrogramColorMap>("inferno");
+    const [spectrogramContrast, setSpectrogramContrast] = useState(0.5);
+    const [spectrogramRange, setSpectrogramRange] = useState(1);
     const [appearance, setAppearance] = useState<AppearancePreset>("studio");
     const [ready, setReady] = useState<WaveformSpectrogramReadyInfo | null>(null);
     const [range, setRange] = useState<WaveformRangeSelection>(DEFAULT_RANGE);
@@ -73,6 +81,18 @@ function Demo() {
     const markerLayers = useMemo(
         () => makeMarkerLayers(duration, markersVisible),
         [duration, markersVisible],
+    );
+    const sections = useMemo(
+        () => makeSections(),
+        [],
+    );
+    const spectrogramOptions = useMemo<SpectrogramOptions>(
+        () => ({
+            colorMap: spectrogramColorMap,
+            contrast: spectrogramContrast,
+            range: spectrogramRange,
+        }),
+        [spectrogramColorMap, spectrogramContrast, spectrogramRange],
     );
     const metadata = useMemo(
         () => ({
@@ -277,8 +297,20 @@ function Demo() {
                 </fieldset>
 
                 <fieldset className="panel">
-                    <legend>Appearance</legend>
+                    <legend>Waveform</legend>
                     <div className="segmented">
+                        {(["solid", "sections", "frequency"] as const).map((mode) => (
+                            <button
+                                key={mode}
+                                type="button"
+                                aria-pressed={waveformDrawingMode === mode}
+                                onClick={() => setWaveformDrawingMode(mode)}
+                            >
+                                {mode}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="segmented appearance-segmented">
                         {(["default", "studio", "contrast"] as const).map((preset) => (
                             <button
                                 key={preset}
@@ -291,6 +323,45 @@ function Demo() {
                         ))}
                     </div>
                 </fieldset>
+
+                <fieldset className="panel spectrogram-panel">
+                    <legend>Spectrogram</legend>
+                    <span>Color</span>
+                    <div className="segmented colormap-segmented">
+                        {(["inferno", "magma", "viridis", "jet", "grayscale"] as const).map((colorMap) => (
+                            <button
+                                key={colorMap}
+                                type="button"
+                                aria-pressed={spectrogramColorMap === colorMap}
+                                onClick={() => setSpectrogramColorMap(colorMap)}
+                            >
+                                {colorMap}
+                            </button>
+                        ))}
+                    </div>
+                    <label>
+                        <span>Contrast {spectrogramContrast.toFixed(2)}</span>
+                        <input
+                            type="range"
+                            min="0.05"
+                            max="0.95"
+                            step="0.01"
+                            value={spectrogramContrast}
+                            onChange={(event) => setSpectrogramContrast(Number(event.currentTarget.value))}
+                        />
+                    </label>
+                    <label>
+                        <span>Range {spectrogramRange.toFixed(2)}</span>
+                        <input
+                            type="range"
+                            min="0.2"
+                            max="3"
+                            step="0.05"
+                            value={spectrogramRange}
+                            onChange={(event) => setSpectrogramRange(Number(event.currentTarget.value))}
+                        />
+                    </label>
+                </fieldset>
             </section>
 
             <WaveformSpectrogramPlayer
@@ -299,6 +370,9 @@ function Demo() {
                 metadata={metadata}
                 rangeSelection={rangeSelection}
                 loopPlayback={loopPlayback}
+                waveformDrawingMode={waveformDrawingMode}
+                sections={sections}
+                spectrogramOptions={spectrogramOptions}
                 followPlayback={followPlaybackOptions}
                 snapToMarkers={markerSnapOptions}
                 markerLayers={markerLayers}
@@ -387,6 +461,32 @@ function makeMarkerLayers(duration: number, visible: boolean): WaveformMarkerLay
                 { id: "hit", normalized: 0.5, label: "Hit", color: "#e6007e", lane: "tertiary" },
                 { id: "tail", normalized: 0.82, label: "Tail" },
             ],
+        },
+    ];
+}
+
+function makeSections(): WaveformSection[] {
+    return [
+        {
+            id: "intro-section",
+            startNormalized: 0,
+            endNormalized: 0.28,
+            color: "#007a78",
+            label: "Intro",
+        },
+        {
+            id: "body-section",
+            startNormalized: 0.28,
+            endNormalized: 0.68,
+            color: "#e6007e",
+            label: "Body",
+        },
+        {
+            id: "tail-section",
+            startNormalized: 0.68,
+            endNormalized: 1,
+            color: "#f97316",
+            label: "Tail",
         },
     ];
 }

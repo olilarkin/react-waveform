@@ -2,6 +2,8 @@ export {
     WaveformSpectrogramPlayer,
     type AudioSourceInput,
     type AudioSourceMetadata,
+    type SpectrogramColorMap,
+    type SpectrogramOptions,
     type WaveformLocatorOptions,
     type WaveformLocators,
     type WaveformMarker,
@@ -10,6 +12,7 @@ export {
     type WaveformMarkerSnapOptions,
     type WaveformPlayheadFollowOptions,
     type WaveformRangeSelection,
+    type WaveformSection,
     type WaveformSpectrogramError,
     type WaveformSpectrogramMetrics,
     type WaveformSpectrogramPlayerHandle,
@@ -18,4 +21,5 @@ export {
     type WaveformSpectrogramReadyInfo,
     type WaveformSpectrogramRegion,
     type WaveformSpectrogramViewMode,
+    type WaveformDrawingMode,
 } from "./components/WaveformSpectrogramPlayer";

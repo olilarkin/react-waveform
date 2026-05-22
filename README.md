@@ -79,6 +79,9 @@ export function AudioInspector() {
 - `rangeSelection?: boolean` defaults to `false`
 - `loopPlayback?: boolean` defaults to `false`
 - `loopSelection?: boolean` legacy alias for enabling both range selection and loop playback
+- `waveformDrawingMode?: "frequency" | "sections" | "solid"` defaults to `"solid"`
+- `sections?: Array<{ id: string | number; startSeconds?: number; endSeconds?: number; startNormalized?: number; endNormalized?: number; color: string; label?: string }>` used when `waveformDrawingMode` is `"sections"`
+- `spectrogramOptions?: { colorMap?: "inferno" | "jet" | "magma" | "viridis" | "grayscale"; contrast?: number; range?: number }`
 - `range?: { startSeconds: number; endSeconds: number } | null`
 - `defaultRange?: { startSeconds: number; endSeconds: number } | null`
 - `defaultViewMode?: "waveform" | "spectrum" | "both"` defaults to `"both"`

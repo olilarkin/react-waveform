@@ -4,11 +4,16 @@ import { LoudnessAnalyzer, type LoudnessSummary } from "./loudness";
 import { SampleStatsAnalyzer } from "./sample-stats";
 import {
     SpectrogramAnalyzer,
+    type SpectrogramRenderOptions,
     type SerializedSpectrogramOverview,
 } from "./spectrogram";
 import { TimeSeriesStore } from "./time-series";
 import { WaveformBandEnergyAnalyzer } from "./waveform-band-energy";
-import { WaveformPeaksAnalyzer } from "./waveform-peaks";
+import {
+    WaveformPeaksAnalyzer,
+    type WaveformColorMode,
+    type WaveformSectionRange,
+} from "./waveform-peaks";
 import type { SerializedWaveformPyramid } from "./waveform-pyramid";
 import { isMediabunnySupported, type AudioFormat } from "../audio-formats";
 import { shouldApplyFinalDuration } from "./duration-correction";
@@ -32,6 +37,9 @@ export type InitMsg = {
     durationExact: boolean;
     theme: "light" | "dark";
     sampleLineColor?: string;
+    waveformColorMode?: WaveformColorMode;
+    waveformSections?: WaveformSectionRange[];
+    spectrogramOptions?: SpectrogramRenderOptions;
 };
 
 export type ChunkMsg = {
@@ -44,6 +52,12 @@ export type ThemeMsg = { type: "theme"; theme: "light" | "dark" };
 export type WaveformStyleMsg = {
     type: "waveform-style";
     sampleLineColor: string;
+    waveformColorMode?: WaveformColorMode;
+    waveformSections?: WaveformSectionRange[];
+};
+export type SpectrogramStyleMsg = {
+    type: "spectrogram-style";
+    spectrogramOptions: SpectrogramRenderOptions;
 };
 export type ViewportInteraction = "live" | "settled";
 export type ViewportMsg = {
@@ -90,6 +104,7 @@ export type AnalysisInMsg =
     | QueryAtMsg
     | ThemeMsg
     | WaveformStyleMsg
+    | SpectrogramStyleMsg
     | ViewportMsg
     | HydrateWaveformMsg;
 
@@ -196,6 +211,9 @@ export function createAnalysisDriver(opts: {
                 initialDurationExact = msg.durationExact;
                 waveform.setTheme(msg.theme);
                 if (msg.sampleLineColor) waveform.setSampleLineColor(msg.sampleLineColor);
+                if (msg.waveformColorMode) waveform.setColorMode(msg.waveformColorMode);
+                if (msg.waveformSections) waveform.setSections(msg.waveformSections);
+                spectrogram.setRenderOptions(msg.spectrogramOptions);
                 waveform.setCanvas(
                     msg.canvas,
                     msg.cssWidth,
@@ -252,6 +270,11 @@ export function createAnalysisDriver(opts: {
                 break;
             case "waveform-style":
                 waveform.setSampleLineColor(msg.sampleLineColor);
+                if (msg.waveformColorMode) waveform.setColorMode(msg.waveformColorMode);
+                if (msg.waveformSections) waveform.setSections(msg.waveformSections);
+                break;
+            case "spectrogram-style":
+                spectrogram.setRenderOptions(msg.spectrogramOptions);
                 break;
             case "viewport":
                 waveform.setViewport(msg.viewport, msg.interaction ?? "settled");

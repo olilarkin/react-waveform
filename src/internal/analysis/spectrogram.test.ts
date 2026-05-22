@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { instantiate, getInstance } from "../dsp/dsp-loader";
-import { makeColorLut } from "./spectrogram";
+import { makeColorLut, schlickSigmoid } from "./spectrogram";
 import { FFT_SIZE, HOP } from "./frame-router";
 
 beforeAll(async () => {
@@ -39,6 +39,32 @@ describe("makeColorLut (inferno)", () => {
             expect(y).toBeGreaterThanOrEqual(prev - 0.5);
             prev = y;
         }
+    });
+});
+
+describe("spectrogram color controls", () => {
+    it("Schlick sigmoid is linear at contrast 0.5 and range 1", () => {
+        expect(schlickSigmoid(0, 0.5, 1)).toBeCloseTo(0);
+        expect(schlickSigmoid(0.25, 0.5, 1)).toBeCloseTo(0.25);
+        expect(schlickSigmoid(0.5, 0.5, 1)).toBeCloseTo(0.5);
+        expect(schlickSigmoid(1, 0.5, 1)).toBeCloseTo(1);
+    });
+
+    it("range expands the normalized input before the sigmoid", () => {
+        expect(schlickSigmoid(0.25, 0.5, 2)).toBeCloseTo(0.5);
+        expect(schlickSigmoid(0.75, 0.5, 2)).toBeCloseTo(1);
+    });
+
+    it("supports alternate color maps", () => {
+        const inferno = makeColorLut({ colorMap: "inferno" });
+        const viridis = makeColorLut({ colorMap: "viridis" });
+        const jet = makeColorLut({ colorMap: "jet" });
+        expect(viridis[0]).not.toBe(inferno[0]);
+        expect(viridis[1]).not.toBe(inferno[1]);
+        expect(viridis[2]).not.toBe(inferno[2]);
+        expect(jet[0]).toBe(0);
+        expect(jet[1]).toBe(0);
+        expect(jet[2]).toBeGreaterThan(100);
     });
 });
 

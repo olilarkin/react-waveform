@@ -26,7 +26,20 @@ const DB_MULT = 10; // energy semantics: db = 10*log10(...)
 // Must stay in sync with MAG_REF_ENERGY in src/wasm/reassign.c.
 const MAG_REF_ENERGY = 387920;
 
-// Matplotlib "inferno" sampled at 9 stops; lerp in linear RGB between them.
+export type SpectrogramColorMap = "grayscale" | "inferno" | "jet" | "magma" | "viridis";
+
+export type SpectrogramRenderOptions = {
+    colorMap?: SpectrogramColorMap;
+    contrast?: number;
+    range?: number;
+};
+
+const DEFAULT_SPECTROGRAM_OPTIONS: Required<SpectrogramRenderOptions> = {
+    colorMap: "inferno",
+    contrast: 0.5,
+    range: 1,
+};
+
 const INFERNO_STOPS: ReadonlyArray<readonly [number, number, number]> = [
     [0, 0, 4],
     [24, 15, 61],
@@ -39,16 +52,53 @@ const INFERNO_STOPS: ReadonlyArray<readonly [number, number, number]> = [
     [252, 255, 164],
 ];
 
-export function makeColorLut(): Uint8ClampedArray {
+const MAGMA_STOPS: ReadonlyArray<readonly [number, number, number]> = [
+    [0, 0, 4],
+    [22, 14, 56],
+    [59, 15, 112],
+    [100, 26, 128],
+    [140, 41, 129],
+    [183, 55, 121],
+    [222, 73, 104],
+    [249, 112, 79],
+    [254, 194, 135],
+    [252, 253, 191],
+];
+
+const VIRIDIS_STOPS: ReadonlyArray<readonly [number, number, number]> = [
+    [68, 1, 84],
+    [72, 35, 116],
+    [64, 67, 135],
+    [52, 94, 141],
+    [41, 120, 142],
+    [32, 144, 140],
+    [34, 167, 132],
+    [68, 190, 112],
+    [121, 209, 81],
+    [253, 231, 37],
+];
+
+const JET_STOPS: ReadonlyArray<readonly [number, number, number]> = [
+    [0, 0, 128],
+    [0, 0, 255],
+    [0, 255, 255],
+    [255, 255, 0],
+    [255, 0, 0],
+    [128, 0, 0],
+];
+
+export function makeColorLut(options?: SpectrogramRenderOptions): Uint8ClampedArray {
+    const normalized = normalizeSpectrogramOptions(options);
+    const stops = colorMapStops(normalized.colorMap);
     const lut = new Uint8ClampedArray(256 * 4);
-    const segments = INFERNO_STOPS.length - 1;
+    const segments = stops.length - 1;
     for (let i = 0; i < 256; i++) {
-        const t = i / 255;
+        const t = schlickSigmoid(i / 255, normalized.contrast, normalized.range);
         const s = t * segments;
         const idx = Math.min(segments - 1, Math.floor(s));
         const f = s - idx;
-        const a = INFERNO_STOPS[idx];
-        const b = INFERNO_STOPS[idx + 1];
+        const a = stops[idx];
+        const b = stops[idx + 1];
         lut[i * 4 + 0] = Math.round(a[0] + (b[0] - a[0]) * f);
         lut[i * 4 + 1] = Math.round(a[1] + (b[1] - a[1]) * f);
         lut[i * 4 + 2] = Math.round(a[2] + (b[2] - a[2]) * f);
@@ -57,7 +107,51 @@ export function makeColorLut(): Uint8ClampedArray {
     return lut;
 }
 
-const COLOR_LUT = makeColorLut();
+function normalizeSpectrogramOptions(options: SpectrogramRenderOptions | undefined): Required<SpectrogramRenderOptions> {
+    const contrast = options?.contrast;
+    const range = options?.range;
+    return {
+        colorMap: options?.colorMap ?? DEFAULT_SPECTROGRAM_OPTIONS.colorMap,
+        contrast: clamp(
+            typeof contrast === "number" && Number.isFinite(contrast)
+                ? contrast
+                : DEFAULT_SPECTROGRAM_OPTIONS.contrast,
+            0.001,
+            0.999,
+        ),
+        range: clamp(
+            typeof range === "number" && Number.isFinite(range)
+                ? range
+                : DEFAULT_SPECTROGRAM_OPTIONS.range,
+            0.05,
+            8,
+        ),
+    };
+}
+
+function colorMapStops(colorMap: SpectrogramColorMap): ReadonlyArray<readonly [number, number, number]> {
+    if (colorMap === "grayscale") return [[0, 0, 0], [255, 255, 255]];
+    if (colorMap === "jet") return JET_STOPS;
+    if (colorMap === "magma") return MAGMA_STOPS;
+    if (colorMap === "viridis") return VIRIDIS_STOPS;
+    return INFERNO_STOPS;
+}
+
+export function schlickSigmoid(t: number, a: number, r: number): number {
+    let x = clamp(t * r, 0, 1);
+    const pivot = clamp(a, 0.001, 0.999);
+    const f0 = (1 / (1 - pivot) - 2) * (1 - 2 * x);
+    if (x < 0.5) {
+        x = x / (f0 + 1);
+    } else {
+        x = (f0 - x) / (f0 - 1);
+    }
+    return clamp(x, 0, 1);
+}
+
+function clamp(value: number, min: number, max: number): number {
+    return Math.max(min, Math.min(max, value));
+}
 
 export type SerializedSpectrogramOverview = {
     formatVersion: 1;
@@ -125,12 +219,30 @@ export class SpectrogramAnalyzer implements FrameConsumer, Analyzer {
     private monoSampleCount = 0;
     private analysisComplete = false;
     private detailCacheKey = "";
+    private renderOptions = DEFAULT_SPECTROGRAM_OPTIONS;
     private detailCache: {
         decodedCols: number;
         framesPerCol: number;
         totalCols: number;
         rgba: Uint8ClampedArray;
     } | null = null;
+
+    setRenderOptions(options: SpectrogramRenderOptions | undefined): void {
+        const next = normalizeSpectrogramOptions(options);
+        if (
+            next.colorMap === this.renderOptions.colorMap &&
+            next.contrast === this.renderOptions.contrast &&
+            next.range === this.renderOptions.range
+        ) {
+            return;
+        }
+        this.renderOptions = next;
+        this.detailCache = null;
+        this.detailCacheKey = "";
+        this.cachedOverview = null;
+        this.updateColorLut();
+        this.redraw();
+    }
 
     setCanvas(
         canvas: OffscreenCanvas,
@@ -278,9 +390,10 @@ export class SpectrogramAnalyzer implements FrameConsumer, Analyzer {
             if (!this.outPtr) throw new Error("spectrogram out _malloc failed");
         }
         if (!this.lutPtr) {
-            this.lutPtr = mod._malloc(COLOR_LUT.length);
+            const lut = makeColorLut(this.renderOptions);
+            this.lutPtr = mod._malloc(lut.length);
             if (!this.lutPtr) throw new Error("spectrogram lut _malloc failed");
-            mod.HEAPU8.set(COLOR_LUT, this.lutPtr);
+            mod.HEAPU8.set(lut, this.lutPtr);
         }
         mod._reassign_init(
             FFT_SIZE, HOP,
@@ -288,6 +401,11 @@ export class SpectrogramAnalyzer implements FrameConsumer, Analyzer {
             MIN_HZ, this.framesPerCol,
         );
         this.initialized = true;
+    }
+
+    private updateColorLut(): void {
+        if (!this.mod || !this.lutPtr) return;
+        this.mod.HEAPU8.set(makeColorLut(this.renderOptions), this.lutPtr);
     }
 
     private applySize(w: number, h: number, ratio: number): void {

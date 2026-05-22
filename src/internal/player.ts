@@ -19,6 +19,8 @@ import type { ChunkBus } from "./chunk-bus";
 import type { ChunkLoader } from "./chunk-loader";
 import type { AnalysisCacheConfig, AnalysisCacheKeyInput } from "./analysis-cache";
 import type { TimelineViewport } from "./viewport";
+import type { WaveformColorMode, WaveformSectionRange } from "./analysis/waveform-peaks";
+import type { SpectrogramRenderOptions } from "./analysis/spectrogram";
 
 export type Player = {
     destroy(): void;
@@ -29,6 +31,9 @@ export type Player = {
     zoomOut(): void;
     resetZoom(): void;
     setSnapMarkers(markersSeconds: number[]): void;
+    setWaveformColorMode(colorMode: WaveformColorMode): void;
+    setWaveformSections(sections: WaveformSectionRange[]): void;
+    setSpectrogramOptions(options: SpectrogramRenderOptions): void;
 };
 
 export type PlayerPositionSamples = {
@@ -63,6 +68,9 @@ export type PlayerOptions = {
     followPlayback?: boolean | PlayheadFollowOptions;
     snapToMarkers?: boolean | MarkerSnapOptions;
     snapMarkers?: number[];
+    waveformColorMode?: WaveformColorMode;
+    waveformSections?: WaveformSectionRange[];
+    spectrogramOptions?: SpectrogramRenderOptions;
     analysisCache?: {
         config: AnalysisCacheConfig;
         keyInput: AnalysisCacheKeyInput;
@@ -118,6 +126,9 @@ export async function createPlayer(
         seekBarEl,
         durationSeconds,
         durationExact,
+        options.waveformColorMode,
+        options.waveformSections,
+        options.spectrogramOptions,
         options.analysisCache,
     );
     const seekBar: SeekBar = createSeekBar(
@@ -255,6 +266,18 @@ export async function createPlayer(
         },
         setSnapMarkers(markersSeconds) {
             seekBar.setSnapMarkers(markersSeconds);
+        },
+        setWaveformColorMode(colorMode) {
+            waveform.setColorMode(colorMode);
+        },
+        setWaveformSections(sections) {
+            waveform.setSections(sections);
+        },
+        setSpectrogramOptions(spectrogramOptions) {
+            waveform.worker.postMessage({
+                type: "spectrogram-style",
+                spectrogramOptions,
+            });
         },
         destroy() {
             // Tear down render layers (which may still hold the blob) before

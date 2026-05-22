@@ -17,10 +17,14 @@ import {
     type AnalysisCacheKeyInput,
 } from "./analysis-cache";
 import type { TimelineViewport } from "./viewport";
+import type { WaveformColorMode, WaveformSectionRange } from "./analysis/waveform-peaks";
+import type { SpectrogramRenderOptions } from "./analysis/spectrogram";
 
 export type Waveform = {
     destroy(): void;
     worker: AnalysisWorker;
+    setColorMode(colorMode: WaveformColorMode): void;
+    setSections(sections: WaveformSectionRange[]): void;
     setViewport(
         viewport: TimelineViewport,
         interaction?: ViewportInteraction,
@@ -35,6 +39,9 @@ export async function createWaveform(
     seekBarEl: HTMLElement,
     durationSeconds: number | null,
     durationExact: boolean,
+    colorMode: WaveformColorMode = "solid",
+    sections: WaveformSectionRange[] = [],
+    spectrogramOptions: SpectrogramRenderOptions = {},
     cache?: {
         config: AnalysisCacheConfig;
         keyInput: AnalysisCacheKeyInput;
@@ -65,6 +72,9 @@ export async function createWaveform(
             durationExact,
             theme: getTheme(),
             sampleLineColor: sampleLineColorForElement(seekBarEl),
+            waveformColorMode: colorMode,
+            waveformSections: sections,
+            spectrogramOptions,
         },
         [offscreen],
     );
@@ -142,6 +152,8 @@ export async function createWaveform(
         worker.postMessage({
             type: "waveform-style",
             sampleLineColor: sampleLineColorForElement(seekBarEl),
+            waveformColorMode: colorMode,
+            waveformSections: sections,
         });
     };
 
@@ -198,6 +210,14 @@ export async function createWaveform(
 
     return {
         worker,
+        setColorMode(nextColorMode) {
+            colorMode = nextColorMode;
+            postWaveformStyle();
+        },
+        setSections(nextSections) {
+            sections = nextSections;
+            postWaveformStyle();
+        },
         setViewport(viewport, interaction = "settled") {
             worker.postMessage({ type: "viewport", viewport, interaction });
         },

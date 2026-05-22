@@ -20,6 +20,11 @@ import {
     normalizeAnalysisCacheOptions,
     type AnalysisCacheOptions,
 } from "../internal/analysis-cache";
+import type {
+    WaveformColorMode,
+    WaveformSectionRange,
+} from "../internal/analysis/waveform-peaks";
+import type { SpectrogramRenderOptions } from "../internal/analysis/spectrogram";
 import {
     fullViewport,
     viewportSpan,
@@ -57,6 +62,9 @@ export type WaveformSpectrogramError = {
 };
 
 export type WaveformSpectrogramViewMode = "waveform" | "spectrum" | "both";
+export type WaveformDrawingMode = WaveformColorMode;
+export type SpectrogramColorMap = NonNullable<SpectrogramRenderOptions["colorMap"]>;
+export type SpectrogramOptions = SpectrogramRenderOptions;
 
 export type WaveformMarkerLane = "primary" | "secondary" | "tertiary";
 
@@ -76,6 +84,10 @@ export type WaveformMarkerLayer = {
     color?: string;
     lane?: WaveformMarkerLane;
     opacity?: number;
+};
+
+export type WaveformSection = WaveformSectionRange & {
+    label?: string;
 };
 
 export type WaveformPlayheadFollowOptions = {
@@ -139,6 +151,9 @@ export type WaveformSpectrogramPlayerProps = {
     loopPlayback?: boolean;
     loopSelection?: boolean;
     defaultViewMode?: WaveformSpectrogramViewMode;
+    waveformDrawingMode?: WaveformDrawingMode;
+    sections?: WaveformSection[];
+    spectrogramOptions?: SpectrogramOptions;
     autoPlay?: boolean;
     analysisCache?: AnalysisCacheOptions;
     followPlayback?: boolean | WaveformPlayheadFollowOptions;
@@ -163,6 +178,7 @@ export type WaveformSpectrogramPlayerProps = {
 };
 
 type ReadyPartial = Omit<WaveformSpectrogramReadyInfo, "duration">;
+const EMPTY_SECTIONS: WaveformSection[] = [];
 
 export const WaveformSpectrogramPlayer = forwardRef<
     WaveformSpectrogramPlayerHandle,
@@ -175,6 +191,9 @@ export const WaveformSpectrogramPlayer = forwardRef<
         loopPlayback,
         loopSelection,
         defaultViewMode = "both",
+        waveformDrawingMode = "solid",
+        sections = EMPTY_SECTIONS,
+        spectrogramOptions,
         autoPlay = false,
         analysisCache = true,
         followPlayback = false,
@@ -461,6 +480,9 @@ export const WaveformSpectrogramPlayer = forwardRef<
                         followPlayback,
                         snapToMarkers,
                         snapMarkers: snapMarkerSeconds,
+                        waveformColorMode: waveformDrawingMode,
+                        waveformSections: sections,
+                        spectrogramOptions,
                         analysisCache: {
                             config: normalizeAnalysisCacheOptions(analysisCache),
                             keyInput: {
@@ -553,6 +575,18 @@ export const WaveformSpectrogramPlayer = forwardRef<
     useEffect(() => {
         playerRef.current?.setSnapMarkers(snapMarkerSeconds);
     }, [snapMarkerSeconds]);
+
+    useEffect(() => {
+        playerRef.current?.setWaveformColorMode(waveformDrawingMode);
+    }, [waveformDrawingMode]);
+
+    useEffect(() => {
+        playerRef.current?.setWaveformSections(sections);
+    }, [sections]);
+
+    useEffect(() => {
+        playerRef.current?.setSpectrogramOptions(spectrogramOptions ?? {});
+    }, [spectrogramOptions]);
 
     const rootClassName = ["wr-player", className].filter(Boolean).join(" ");
     const title = loadedName ?? "Audio";

@@ -13,6 +13,17 @@ import {
 import type { TimelineViewport } from "../viewport";
 import type { ViewportInteraction } from "./driver";
 
+export type WaveformColorMode = "frequency" | "sections" | "solid";
+
+export type WaveformSectionRange = {
+    id: string | number;
+    startSeconds?: number;
+    endSeconds?: number;
+    startNormalized?: number;
+    endNormalized?: number;
+    color: string;
+};
+
 const BASE_SAMPLES_PER_BUCKET = 32;
 const REDRAW_INTERVAL_MS = 100;
 const LINE_RENDER_SAMPLES_PER_PIXEL = 48;
@@ -39,6 +50,8 @@ export class WaveformPeaksAnalyzer implements Analyzer {
     private lastRedrawAt = 0;
     private palette: WaveformPalette = waveformPalette("light");
     private sampleLineColor = "#111111";
+    private colorMode: WaveformColorMode = "solid";
+    private sections: WaveformSectionRange[] = [];
 
     constructor(private bandEnergy?: WaveformBandEnergyAnalyzer) {}
 
@@ -52,6 +65,17 @@ export class WaveformPeaksAnalyzer implements Analyzer {
     setSampleLineColor(color: string): void {
         if (color === this.sampleLineColor) return;
         this.sampleLineColor = color;
+        this.redraw();
+    }
+
+    setColorMode(mode: WaveformColorMode): void {
+        if (mode === this.colorMode) return;
+        this.colorMode = mode;
+        this.redraw();
+    }
+
+    setSections(sections: WaveformSectionRange[]): void {
+        this.sections = normalizeSections(sections);
         this.redraw();
     }
 
@@ -214,7 +238,6 @@ export class WaveformPeaksAnalyzer implements Analyzer {
         ctx.clearRect(0, 0, this.cssWidth, this.cssHeight);
         if (
             samplesPerPixel <= LINE_RENDER_SAMPLES_PER_PIXEL &&
-            this.viewportInteraction === "settled" &&
             span <= MAX_SAMPLE_POINTS &&
             this.sampleChannels.length > 0
         ) {
@@ -261,7 +284,7 @@ export class WaveformPeaksAnalyzer implements Analyzer {
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         const widthPx = Math.max(1, Math.ceil(this.cssWidth));
-        const points: Array<{ x: number; y: number }> = [];
+        const points: SampleLinePoint[] = [];
         for (let xi = 0; xi <= widthPx; xi++) {
             const samplePos = Math.max(
                 startSample,
@@ -270,31 +293,89 @@ export class WaveformPeaksAnalyzer implements Analyzer {
             const v = cubicInterpolatedSample(channel, samplePos);
             const x = (xi / widthPx) * this.cssWidth;
             const y = cy - v * halfH;
-            points.push({ x, y });
+            points.push({ x, y, sample: samplePos });
         }
-        ctx.strokeStyle = this.sampleLineColor;
-        ctx.lineWidth = SAMPLE_CURVE_LINE_WIDTH;
-        drawSmoothedPath(ctx, points);
+        this.drawSectionedSamplePath(ctx, points);
 
         const sampleSpacing = this.cssWidth / Math.max(1, span);
         if (sampleSpacing < SAMPLE_DOT_MIN_SPACING_PX) return;
-        ctx.fillStyle = this.sampleLineColor;
         for (let sample = startSample; sample < endSample; sample++) {
             const v = channel[sample] ?? 0;
             const x = ((sample - startSample) / span) * this.cssWidth;
             const y = cy - v * halfH;
+            ctx.fillStyle = this.fillStyleForRange(sample, sample + 1);
             ctx.beginPath();
             ctx.arc(x, y, Math.max(1, 1.5 * this.dpr) / this.dpr, 0, Math.PI * 2);
             ctx.fill();
         }
     }
 
+    private drawSectionedSamplePath(
+        ctx: OffscreenCanvasRenderingContext2D,
+        points: SampleLinePoint[],
+    ): void {
+        ctx.lineWidth = SAMPLE_CURVE_LINE_WIDTH;
+        if (this.colorMode !== "sections") {
+            ctx.strokeStyle = this.sampleLineColor;
+            drawSmoothedPath(ctx, points);
+            return;
+        }
+
+        let segment: SampleLinePoint[] = [];
+        let segmentColor = "";
+        for (const point of points) {
+            const color = this.fillStyleForRange(point.sample, point.sample + 1);
+            if (segment.length > 0 && color !== segmentColor) {
+                ctx.strokeStyle = segmentColor;
+                drawSmoothedPath(ctx, segment);
+                segment = [segment[segment.length - 1], point];
+            } else {
+                segment.push(point);
+            }
+            segmentColor = color;
+        }
+        if (segment.length > 0) {
+            ctx.strokeStyle = segmentColor;
+            drawSmoothedPath(ctx, segment);
+        }
+    }
+
     private fillStyleForRange(startSample: number, endSample: number): string {
-        if (!this.bandEnergy || this.sampleRate <= 0) return this.palette.fallback;
+        if (this.colorMode === "solid") {
+            return this.sampleLineColor;
+        }
+        if (this.colorMode === "sections") {
+            return this.sectionColorForRange(startSample, endSample) ?? this.sampleLineColor;
+        }
+        if (!this.bandEnergy || this.sampleRate <= 0) {
+            return this.palette.fallback;
+        }
         return bandEnergyToFillStyle(
             this.bandEnergy.queryRange(startSample / this.sampleRate, endSample / this.sampleRate),
             this.palette,
         );
+    }
+
+    private sectionColorForRange(startSample: number, endSample: number): string | null {
+        if (this.sections.length === 0 || this.sampleRate <= 0) return null;
+        const seconds = ((startSample + endSample) / 2) / this.sampleRate;
+        const duration = this.effectiveDurationSeconds();
+        for (const section of this.sections) {
+            const range = resolveSectionRange(section, duration);
+            if (!range) continue;
+            if (seconds >= range.startSeconds && seconds < range.endSeconds) {
+                return section.color;
+            }
+        }
+        return null;
+    }
+
+    private effectiveDurationSeconds(): number | null {
+        if (this.durationSeconds !== null && Number.isFinite(this.durationSeconds) && this.durationSeconds > 0) {
+            return this.durationSeconds;
+        }
+        const total = Math.max(this.totalSamples, this.decodedSamples);
+        return this.sampleRate > 0 && total > 0 ? total / this.sampleRate : null;
     }
 
     private appendSampleChannels(channels: Float32Array[]): void {
@@ -366,9 +447,11 @@ function cubicInterpolatedSample(channel: Float32Array, samplePos: number): numb
     );
 }
 
+type SampleLinePoint = { x: number; y: number; sample: number };
+
 function drawSmoothedPath(
     ctx: OffscreenCanvasRenderingContext2D,
-    points: Array<{ x: number; y: number }>,
+    points: ReadonlyArray<{ x: number; y: number }>,
 ): void {
     if (points.length === 0) return;
     ctx.beginPath();
@@ -391,4 +474,45 @@ function drawSmoothedPath(
     const last = points[points.length - 1];
     ctx.lineTo(last.x, last.y);
     ctx.stroke();
+}
+
+function normalizeSections(sections: WaveformSectionRange[]): WaveformSectionRange[] {
+    if (!Array.isArray(sections)) return [];
+    return sections.flatMap((section): WaveformSectionRange[] => {
+        if (!section || typeof section.color !== "string" || section.color.length === 0) {
+            return [];
+        }
+        return [section];
+    });
+}
+
+function resolveSectionRange(
+    section: WaveformSectionRange,
+    durationSeconds: number | null,
+): { startSeconds: number; endSeconds: number } | null {
+    const start = resolveSectionPoint(section.startSeconds, section.startNormalized, durationSeconds);
+    const end = resolveSectionPoint(section.endSeconds, section.endNormalized, durationSeconds);
+    if (start === null || end === null) return null;
+    const startSeconds = Math.max(0, Math.min(start, end));
+    const endSeconds = Math.max(0, Math.max(start, end));
+    if (endSeconds <= startSeconds) return null;
+    return { startSeconds, endSeconds };
+}
+
+function resolveSectionPoint(
+    seconds: number | undefined,
+    normalized: number | undefined,
+    durationSeconds: number | null,
+): number | null {
+    if (typeof seconds === "number" && Number.isFinite(seconds)) return seconds;
+    if (
+        typeof normalized === "number" &&
+        Number.isFinite(normalized) &&
+        durationSeconds !== null &&
+        Number.isFinite(durationSeconds) &&
+        durationSeconds > 0
+    ) {
+        return Math.max(0, Math.min(1, normalized)) * durationSeconds;
+    }
+    return null;
 }

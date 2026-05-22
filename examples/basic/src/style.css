@@ -9,7 +9,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
     font: inherit;
 }
 
@@ -191,6 +192,34 @@ legend {
 .segmented button[aria-pressed="true"] {
     background: #15171a;
     color: #fff;
+}
+
+.appearance-segmented {
+    margin-top: 10px;
+}
+
+.spectrogram-panel {
+    display: grid;
+    gap: 10px;
+}
+
+.spectrogram-panel > span,
+.spectrogram-panel label {
+    display: grid;
+    gap: 5px;
+    color: #626b78;
+    font-size: 12px;
+}
+
+.colormap-segmented {
+    width: fit-content;
+    max-width: 100%;
+    flex-wrap: wrap;
+}
+
+.spectrogram-panel input[type="range"] {
+    width: 100%;
+    accent-color: #e6007e;
 }
 
 .wr-player {
