@@ -8,11 +8,14 @@ import {
     type WaveformDrawingMode,
     type WaveformLocators,
     type WaveformMarkerLayer,
+    type WaveformOverlayOptions,
     type WaveformRangeSelection,
     type WaveformSection,
     type WaveformSpectrogramMetrics,
     type WaveformSpectrogramPlayerHandle,
     type WaveformSpectrogramReadyInfo,
+    type WaveformTimelineOptions,
+    type WaveformTimelineUnit,
 } from "../../../src";
 import "../../../src/styles/player.css";
 import "./style.css";
@@ -24,15 +27,15 @@ type AppearancePreset = "default" | "studio" | "contrast";
 const APPEARANCES: Record<AppearancePreset, WaveformAppearanceOptions | undefined> = {
     default: undefined,
     studio: {
-        accentColor: "#e6007e",
+        accentColor: "#38bdf8",
         textColor: "#101114",
         mutedTextColor: "#5b616e",
         faintTextColor: "#9aa1ae",
         borderColor: "#d7dbe3",
         backgroundColor: "#f0f2f5",
-        playheadColor: "#e6007e",
-        rangeFillColor: "rgba(230, 0, 126, 0.16)",
-        rangeHandleColor: "#e6007e",
+        playheadColor: "#38bdf8",
+        rangeFillColor: "rgba(56, 189, 248, 0.16)",
+        rangeHandleColor: "#38bdf8",
         spectrogramBackgroundColor: "#101114",
     },
     contrast: {
@@ -62,8 +65,29 @@ function Demo() {
     const [followPlayback, setFollowPlayback] = useState(true);
     const [snapToMarkers, setSnapToMarkers] = useState(true);
     const [locatorControls, setLocatorControls] = useState(true);
+    const [locatorColor, setLocatorColor] = useState("#f97316");
+    const [locatorLabelsVisible, setLocatorLabelsVisible] = useState(true);
     const [analysisCache, setAnalysisCache] = useState(true);
     const [markersVisible, setMarkersVisible] = useState(true);
+    const [timelineUnit, setTimelineUnit] = useState<WaveformTimelineUnit>("seconds");
+    const [timelineVisible, setTimelineVisible] = useState(true);
+    const [timelineHeight, setTimelineHeight] = useState(30);
+    const [timelineBackgroundColor, setTimelineBackgroundColor] = useState("#d6dae1");
+    const [timelineTextColor, setTimelineTextColor] = useState("#15171a");
+    const [hoverTextColor, setHoverTextColor] = useState("#ffffff");
+    const [hoverTextShadow, setHoverTextShadow] = useState(false);
+    const [hoverTextShadowColor, setHoverTextShadowColor] = useState("#000000");
+    const [markerTop, setMarkerTop] = useState(0);
+    const [markerColor, setMarkerColor] = useState("#38bdf8");
+    const [markerLabelColor, setMarkerLabelColor] = useState("#ffffff");
+    const [markerLabelShadow, setMarkerLabelShadow] = useState(false);
+    const [markerLabelShadowColor, setMarkerLabelShadowColor] = useState("#000000");
+    const [locatorLabelColor, setLocatorLabelColor] = useState("#ffffff");
+    const [locatorLabelShadow, setLocatorLabelShadow] = useState(false);
+    const [locatorLabelShadowColor, setLocatorLabelShadowColor] = useState("#000000");
+    const [rangeFillColor, setRangeFillColor] = useState("#38bdf8");
+    const [rangeFillOpacity, setRangeFillOpacity] = useState(0.22);
+    const [rangeHandleColor, setRangeHandleColor] = useState("#38bdf8");
     const [waveformDrawingMode, setWaveformDrawingMode] = useState<WaveformDrawingMode>("solid");
     const [spectrogramColorMap, setSpectrogramColorMap] = useState<SpectrogramColorMap>("inferno");
     const [spectrogramContrast, setSpectrogramContrast] = useState(0.5);
@@ -82,6 +106,10 @@ function Demo() {
         () => makeMarkerLayers(duration, markersVisible),
         [duration, markersVisible],
     );
+    const markerRows = useMemo(
+        () => makeMarkerRows(markerLayers, duration, markerColor),
+        [markerLayers, duration, markerColor],
+    );
     const sections = useMemo(
         () => makeSections(),
         [],
@@ -93,6 +121,49 @@ function Demo() {
             range: spectrogramRange,
         }),
         [spectrogramColorMap, spectrogramContrast, spectrogramRange],
+    );
+    const timelineOptions = useMemo<WaveformTimelineOptions>(
+        () => ({
+            visible: timelineVisible,
+            height: timelineHeight,
+            backgroundColor: timelineBackgroundColor,
+            textColor: timelineTextColor,
+        }),
+        [timelineVisible, timelineHeight, timelineBackgroundColor, timelineTextColor],
+    );
+    const overlayOptions = useMemo<WaveformOverlayOptions>(
+        () => ({
+            hoverTextColor,
+            hoverTextShadow,
+            hoverTextShadowColor,
+            markerTop,
+            markerColor,
+            markerLabelColor,
+            markerLabelShadow,
+            markerLabelShadowColor,
+            locatorLabelColor,
+            locatorLabelShadow,
+            locatorLabelShadowColor,
+            rangeFillColor,
+            rangeFillOpacity,
+            rangeHandleColor,
+        }),
+        [
+            hoverTextColor,
+            hoverTextShadow,
+            hoverTextShadowColor,
+            markerTop,
+            markerColor,
+            markerLabelColor,
+            markerLabelShadow,
+            markerLabelShadowColor,
+            locatorLabelColor,
+            locatorLabelShadow,
+            locatorLabelShadowColor,
+            rangeFillColor,
+            rangeFillOpacity,
+            rangeHandleColor,
+        ],
     );
     const metadata = useMemo(
         () => ({
@@ -111,8 +182,8 @@ function Demo() {
         [snapToMarkers],
     );
     const locatorOptions = useMemo(
-        () => (locatorControls ? { enabled: true, color: "#f97316", showLabels: true } : false),
-        [locatorControls],
+        () => (locatorControls ? { enabled: true, color: locatorColor, showLabels: locatorLabelsVisible } : false),
+        [locatorControls, locatorColor, locatorLabelsVisible],
     );
     const handleReady = useCallback((info: WaveformSpectrogramReadyInfo) => {
         setReady(info);
@@ -241,6 +312,19 @@ function Demo() {
                     <legend>Overlays</legend>
                     <Toggle label="Marker layers" checked={markersVisible} onChange={setMarkersVisible} />
                     <Toggle label="Locators" checked={locatorControls} onChange={setLocatorControls} />
+                    <Toggle
+                        label="Locator labels"
+                        checked={locatorLabelsVisible}
+                        onChange={setLocatorLabelsVisible}
+                    />
+                    <div className="color-controls single-color-control">
+                        <ColorInput
+                            label="Locator color"
+                            value={locatorColor}
+                            disabled={!locatorControls}
+                            onChange={setLocatorColor}
+                        />
+                    </div>
                     <div className="button-row">
                         <button type="button" onClick={setDemoLocators} disabled={!duration}>
                             Set locators
@@ -298,7 +382,52 @@ function Demo() {
 
                 <fieldset className="panel">
                     <legend>Waveform</legend>
+                    <Toggle label="Timeline strip" checked={timelineVisible} onChange={setTimelineVisible} />
+                    <label className="range-control">
+                        <span>Timeline height {timelineHeight}px</span>
+                        <input
+                            type="range"
+                            min="0"
+                            max="72"
+                            step="1"
+                            value={timelineHeight}
+                            disabled={!timelineVisible}
+                            onChange={(event) => setTimelineHeight(Number(event.currentTarget.value))}
+                        />
+                    </label>
+                    <div className="color-controls">
+                        <label>
+                            <span>Timeline fill</span>
+                            <input
+                                type="color"
+                                value={timelineBackgroundColor}
+                                disabled={!timelineVisible}
+                                onChange={(event) => setTimelineBackgroundColor(event.currentTarget.value)}
+                            />
+                        </label>
+                        <label>
+                            <span>Text</span>
+                            <input
+                                type="color"
+                                value={timelineTextColor}
+                                disabled={!timelineVisible}
+                                onChange={(event) => setTimelineTextColor(event.currentTarget.value)}
+                            />
+                        </label>
+                    </div>
                     <div className="segmented">
+                        {(["seconds", "samples", "percent"] as const).map((unit) => (
+                            <button
+                                key={unit}
+                                type="button"
+                                aria-pressed={timelineUnit === unit}
+                                onClick={() => setTimelineUnit(unit)}
+                            >
+                                {unit}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="segmented appearance-segmented">
                         {(["solid", "sections", "frequency"] as const).map((mode) => (
                             <button
                                 key={mode}
@@ -324,10 +453,65 @@ function Demo() {
                     </div>
                 </fieldset>
 
+                <fieldset className="panel">
+                    <legend>Hover & markers</legend>
+                    <Toggle label="Hover shadow" checked={hoverTextShadow} onChange={setHoverTextShadow} />
+                    <Toggle label="Marker label shadow" checked={markerLabelShadow} onChange={setMarkerLabelShadow} />
+                    <Toggle label="Locator label shadow" checked={locatorLabelShadow} onChange={setLocatorLabelShadow} />
+                    <div className="color-controls">
+                        <ColorInput label="Hover text" value={hoverTextColor} onChange={setHoverTextColor} />
+                        <ColorInput
+                            label="Hover shadow"
+                            value={hoverTextShadowColor}
+                            disabled={!hoverTextShadow}
+                            onChange={setHoverTextShadowColor}
+                        />
+                        <ColorInput label="Marker" value={markerColor} onChange={setMarkerColor} />
+                        <ColorInput label="Label text" value={markerLabelColor} onChange={setMarkerLabelColor} />
+                        <ColorInput
+                            label="Label shadow"
+                            value={markerLabelShadowColor}
+                            disabled={!markerLabelShadow}
+                            onChange={setMarkerLabelShadowColor}
+                        />
+                        <ColorInput label="Locator label" value={locatorLabelColor} onChange={setLocatorLabelColor} />
+                        <ColorInput
+                            label="Locator shadow"
+                            value={locatorLabelShadowColor}
+                            disabled={!locatorLabelShadow}
+                            onChange={setLocatorLabelShadowColor}
+                        />
+                        <ColorInput label="Range fill" value={rangeFillColor} onChange={setRangeFillColor} />
+                        <ColorInput label="Range handles" value={rangeHandleColor} onChange={setRangeHandleColor} />
+                    </div>
+                    <label className="range-control">
+                        <span>Marker y position {markerTop}px</span>
+                        <input
+                            type="range"
+                            min="0"
+                            max="96"
+                            step="1"
+                            value={markerTop}
+                            onChange={(event) => setMarkerTop(Number(event.currentTarget.value))}
+                        />
+                    </label>
+                    <label className="range-control">
+                        <span>Range fill opacity {rangeFillOpacity.toFixed(2)}</span>
+                        <input
+                            type="range"
+                            min="0"
+                            max="1"
+                            step="0.01"
+                            value={rangeFillOpacity}
+                            onChange={(event) => setRangeFillOpacity(Number(event.currentTarget.value))}
+                        />
+                    </label>
+                </fieldset>
+
                 <fieldset className="panel spectrogram-panel">
                     <legend>Spectrogram</legend>
                     <span>Color</span>
-                    <div className="segmented colormap-segmented">
+                    <div className="segmented">
                         {(["inferno", "magma", "viridis", "jet", "grayscale"] as const).map((colorMap) => (
                             <button
                                 key={colorMap}
@@ -370,6 +554,9 @@ function Demo() {
                 metadata={metadata}
                 rangeSelection={rangeSelection}
                 loopPlayback={loopPlayback}
+                timelineUnit={timelineUnit}
+                timelineOptions={timelineOptions}
+                overlayOptions={overlayOptions}
                 waveformDrawingMode={waveformDrawingMode}
                 sections={sections}
                 spectrogramOptions={spectrogramOptions}
@@ -389,6 +576,56 @@ function Demo() {
                 onMetricsChange={setMetrics}
                 onError={handleError}
             />
+
+            <section className="panel marker-list-panel" aria-label="Markers">
+                <div className="panel-title-row">
+                    <h2>Markers</h2>
+                    <span>{markerRows.length}</span>
+                </div>
+                {markerRows.length > 0 ? (
+                    <div className="marker-table-wrap">
+                        <table className="marker-table">
+                            <thead>
+                                <tr>
+                                    <th>Label</th>
+                                    <th>Time</th>
+                                    <th>Position</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {markerRows.map((marker) => (
+                                    <tr key={`${marker.layerId}:${marker.id}`}>
+                                        <td>
+                                            <span
+                                                className="marker-swatch"
+                                                style={{ background: marker.color }}
+                                                aria-hidden="true"
+                                            />
+                                            {marker.label}
+                                        </td>
+                                        <td>{marker.seconds === null ? "-" : formatTime(marker.seconds)}</td>
+                                        <td>{marker.position}</td>
+                                        <td>
+                                            <button
+                                                type="button"
+                                                disabled={marker.seconds === null}
+                                                onClick={() => {
+                                                    if (marker.seconds !== null) player.current?.seek(marker.seconds);
+                                                }}
+                                            >
+                                                Seek
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                ) : (
+                    <p className="empty-panel">No visible markers</p>
+                )}
+            </section>
 
             <section className="event-grid" aria-label="Player events">
                 <Output label="Position" value={formatTime(position)} />
@@ -427,6 +664,30 @@ function Toggle({
     );
 }
 
+function ColorInput({
+    label,
+    value,
+    disabled = false,
+    onChange,
+}: {
+    label: string;
+    value: string;
+    disabled?: boolean;
+    onChange: (value: string) => void;
+}) {
+    return (
+        <label>
+            <span>{label}</span>
+            <input
+                type="color"
+                value={value}
+                disabled={disabled}
+                onChange={(event) => onChange(event.currentTarget.value)}
+            />
+        </label>
+    );
+}
+
 function Output({ label, value }: { label: string; value: string }) {
     return (
         <div className="output">
@@ -434,6 +695,46 @@ function Output({ label, value }: { label: string; value: string }) {
             <strong>{value}</strong>
         </div>
     );
+}
+
+type MarkerRow = {
+    id: string;
+    layerId: string;
+    label: string;
+    color: string;
+    seconds: number | null;
+    position: string;
+};
+
+function makeMarkerRows(
+    layers: WaveformMarkerLayer[],
+    duration: number,
+    colorOverride?: string,
+): MarkerRow[] {
+    return layers.flatMap((layer) => {
+        if (layer.visible === false) return [];
+        const layerColor = colorOverride ?? layer.color ?? "#38bdf8";
+        return layer.markers.map((marker): MarkerRow => {
+            const seconds =
+                typeof marker.seconds === "number"
+                    ? marker.seconds
+                    : typeof marker.normalized === "number" && duration > 0
+                        ? marker.normalized * duration
+                        : null;
+            return {
+                id: String(marker.id),
+                layerId: layer.id,
+                label: marker.label ?? String(marker.id),
+                color: colorOverride ?? marker.color ?? layerColor,
+                seconds,
+                position: typeof marker.normalized === "number"
+                    ? `${(marker.normalized * 100).toFixed(1)}%`
+                    : seconds === null || duration <= 0
+                        ? "-"
+                        : `${(seconds / duration * 100).toFixed(1)}%`,
+            };
+        });
+    });
 }
 
 function makeMarkerLayers(duration: number, visible: boolean): WaveformMarkerLayer[] {
@@ -458,7 +759,7 @@ function makeMarkerLayers(duration: number, visible: boolean): WaveformMarkerLay
             opacity: 0.9,
             markers: [
                 { id: "intro", normalized: 0.12, label: "Intro" },
-                { id: "hit", normalized: 0.5, label: "Hit", color: "#e6007e", lane: "tertiary" },
+                { id: "hit", normalized: 0.5, label: "Hit", color: "#38bdf8", lane: "tertiary" },
                 { id: "tail", normalized: 0.82, label: "Tail" },
             ],
         },
@@ -478,7 +779,7 @@ function makeSections(): WaveformSection[] {
             id: "body-section",
             startNormalized: 0.28,
             endNormalized: 0.68,
-            color: "#e6007e",
+            color: "#38bdf8",
             label: "Body",
         },
         {

@@ -65,6 +65,33 @@ export type WaveformSpectrogramViewMode = "waveform" | "spectrum" | "both";
 export type WaveformDrawingMode = WaveformColorMode;
 export type SpectrogramColorMap = NonNullable<SpectrogramRenderOptions["colorMap"]>;
 export type SpectrogramOptions = SpectrogramRenderOptions;
+export type WaveformTimelineUnit = "percent" | "samples" | "seconds";
+
+export type WaveformTimelineOptions = {
+    visible?: boolean;
+    height?: number | string;
+    backgroundColor?: string;
+    textColor?: string;
+    borderColor?: string;
+};
+
+export type WaveformOverlayOptions = {
+    hoverTextColor?: string;
+    hoverTextBackgroundColor?: string;
+    hoverTextShadow?: boolean;
+    hoverTextShadowColor?: string;
+    markerTop?: number | string;
+    markerColor?: string;
+    markerLabelColor?: string;
+    markerLabelShadow?: boolean;
+    markerLabelShadowColor?: string;
+    locatorLabelColor?: string;
+    locatorLabelShadow?: boolean;
+    locatorLabelShadowColor?: string;
+    rangeFillColor?: string;
+    rangeFillOpacity?: number;
+    rangeHandleColor?: string;
+};
 
 export type WaveformMarkerLane = "primary" | "secondary" | "tertiary";
 
@@ -151,6 +178,9 @@ export type WaveformSpectrogramPlayerProps = {
     loopPlayback?: boolean;
     loopSelection?: boolean;
     defaultViewMode?: WaveformSpectrogramViewMode;
+    timelineUnit?: WaveformTimelineUnit;
+    timelineOptions?: WaveformTimelineOptions;
+    overlayOptions?: WaveformOverlayOptions;
     waveformDrawingMode?: WaveformDrawingMode;
     sections?: WaveformSection[];
     spectrogramOptions?: SpectrogramOptions;
@@ -191,6 +221,9 @@ export const WaveformSpectrogramPlayer = forwardRef<
         loopPlayback,
         loopSelection,
         defaultViewMode = "both",
+        timelineUnit = "seconds",
+        timelineOptions,
+        overlayOptions,
         waveformDrawingMode = "solid",
         sections = EMPTY_SECTIONS,
         spectrogramOptions,
@@ -591,17 +624,24 @@ export const WaveformSpectrogramPlayer = forwardRef<
     const rootClassName = ["wr-player", className].filter(Boolean).join(" ");
     const title = loadedName ?? "Audio";
     const renderedMarkerLayers = useMemo(
-        () => mapMarkerLayers(markerLayers, duration, sampleRate, viewport),
-        [markerLayers, duration, sampleRate, viewport],
+        () => mapMarkerLayers(markerLayers, duration, sampleRate, viewport, overlayOptions?.markerColor),
+        [markerLayers, duration, sampleRate, viewport, overlayOptions?.markerColor],
+    );
+    const timelineTicks = useMemo(
+        () => makeTimelineTicks(timelineUnit, duration, sampleRate, viewport),
+        [timelineUnit, duration, sampleRate, viewport],
     );
     const renderedLocators = useMemo(
         () => mapLocators(activeLocators, duration, sampleRate, viewport),
         [activeLocators, duration, sampleRate, viewport],
     );
+    const timelineStyle = useMemo(() => timelineOptionsToStyle(timelineOptions), [timelineOptions]);
+    const timelineVisible = timelineOptions?.visible !== false;
+    const overlayStyle = useMemo(() => overlayOptionsToStyle(overlayOptions), [overlayOptions]);
     const appearanceStyle = useMemo(() => appearanceToStyle(appearance), [appearance]);
     const rootStyle = useMemo(
-        () => (appearanceStyle ? { ...appearanceStyle, ...style } : style),
-        [appearanceStyle, style],
+        () => ({ ...appearanceStyle, ...style, ...timelineStyle, ...overlayStyle }) as CSSProperties,
+        [appearanceStyle, style, timelineStyle, overlayStyle],
     );
 
     return (
@@ -683,6 +723,22 @@ export const WaveformSpectrogramPlayer = forwardRef<
                 <div ref={spectrogramWrapRef} id="spectrogram-wrap">
                     <canvas id="spectrogram" />
                 </div>
+                {timelineVisible ? (
+                    <div className="wr-timeline-strip" aria-hidden="true">
+                        <div className="wr-timeline-axis">
+                            {timelineTicks.map((tick) => (
+                                <div
+                                    key={`${tick.progress}:${tick.label}`}
+                                    className="wr-timeline-tick"
+                                    data-major={tick.major || undefined}
+                                    style={{ left: `${tick.progress * 100}%` }}
+                                >
+                                    <span>{tick.label}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                ) : null}
                 <div id="playhead" />
                 {locatorOptions.enabled && renderedLocators ? (
                     <div
@@ -788,6 +844,12 @@ type RenderedLocators = {
     rightProgress: number;
 };
 
+type TimelineTick = {
+    progress: number;
+    label: string;
+    major: boolean;
+};
+
 type NormalizedLocatorOptions = {
     enabled: boolean;
     color: string;
@@ -836,8 +898,81 @@ function appearanceToStyle(
     return Object.keys(vars).length > 0 ? vars as CSSProperties : undefined;
 }
 
+function timelineOptionsToStyle(
+    options: WaveformTimelineOptions | undefined,
+): CSSProperties | undefined {
+    if (!options) return undefined;
+    const vars: Record<string, string> = {};
+    if (options.visible === false) vars["--wr-timeline-height"] = "0px";
+    if (options.visible !== false) setCssLengthVar(vars, "--wr-timeline-height", options.height);
+    setCssVar(vars, "--wr-timeline-background", options.backgroundColor);
+    setCssVar(vars, "--wr-timeline-color", options.textColor);
+    setCssVar(vars, "--wr-timeline-border", options.borderColor);
+    return Object.keys(vars).length > 0 ? vars as CSSProperties : undefined;
+}
+
+function overlayOptionsToStyle(
+    options: WaveformOverlayOptions | undefined,
+): CSSProperties | undefined {
+    if (!options) return undefined;
+    const vars: Record<string, string> = {};
+    setCssVar(vars, "--wr-hover-text-color", options.hoverTextColor);
+    setCssVar(vars, "--wr-hover-text-background", options.hoverTextBackgroundColor);
+    setCssShadowVar(vars, "--wr-hover-text-shadow", options.hoverTextShadow, options.hoverTextShadowColor);
+    setCssLengthVar(vars, "--wr-marker-top", options.markerTop);
+    setCssVar(vars, "--wr-marker-label-color", options.markerLabelColor);
+    setCssShadowVar(vars, "--wr-marker-label-shadow", options.markerLabelShadow, options.markerLabelShadowColor);
+    setCssVar(vars, "--wr-locator-label-color", options.locatorLabelColor);
+    setCssShadowVar(vars, "--wr-locator-label-shadow", options.locatorLabelShadow, options.locatorLabelShadowColor);
+    const rangeFillOpacity = cssPercentage(options.rangeFillOpacity);
+    setCssVar(vars, "--wr-range-fill-color", options.rangeFillColor);
+    if (rangeFillOpacity) vars["--wr-range-fill-opacity"] = rangeFillOpacity;
+    if (options.rangeFillColor || rangeFillOpacity) {
+        vars["--wr-range-fill"] =
+            `color-mix(in srgb, ${options.rangeFillColor ?? "var(--wr-accent)"} ${rangeFillOpacity ?? "22%"}, transparent)`;
+    }
+    setCssVar(vars, "--wr-range-handle", options.rangeHandleColor);
+    return Object.keys(vars).length > 0 ? vars as CSSProperties : undefined;
+}
+
 function setCssVar(vars: Record<string, string>, name: string, value: string | undefined): void {
     if (typeof value === "string" && value.length > 0) vars[name] = value;
+}
+
+function setCssShadowVar(
+    vars: Record<string, string>,
+    name: string,
+    enabled: boolean | undefined,
+    color: string | undefined,
+): void {
+    if (enabled !== true) {
+        vars[name] = "none";
+    } else if (typeof color === "string" && color.length > 0) {
+        vars[name] = `0 1px 2px ${color}`;
+    } else {
+        vars[name] = "0 1px 2px #000";
+    }
+}
+
+function setCssLengthVar(
+    vars: Record<string, string>,
+    name: string,
+    value: number | string | undefined,
+): void {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        vars[name] = `${Math.max(0, value)}px`;
+    } else if (typeof value === "string" && value.length > 0) {
+        vars[name] = value;
+    }
+}
+
+function cssPercentage(
+    value: number | undefined,
+): string | undefined {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        return `${clamp(value, 0, 1) * 100}%`;
+    }
+    return undefined;
 }
 
 function normalizeLocators(
@@ -924,6 +1059,7 @@ function mapMarkerLayers(
     duration: number,
     sampleRate: number,
     viewport: TimelineViewport | null,
+    markerColorOverride?: string,
 ): RenderedMarkerLayer[] {
     if (!Array.isArray(layers) || layers.length === 0) return [];
     const activeViewport =
@@ -936,7 +1072,7 @@ function mapMarkerLayers(
 
     return layers.flatMap((layer) => {
         if (layer.visible === false) return [];
-        const layerColor = layer.color ?? "var(--wr-accent)";
+        const layerColor = markerColorOverride ?? layer.color ?? "var(--wr-accent)";
         const lane = layer.lane ?? "primary";
         const markers = layer.markers.flatMap((marker): RenderedMarker[] => {
             const sample = markerSample(marker, duration, activeViewport);
@@ -947,7 +1083,7 @@ function mapMarkerLayers(
                 id: String(marker.id),
                 progress,
                 label: marker.label,
-                color: marker.color ?? layerColor,
+                color: markerColorOverride ?? marker.color ?? layerColor,
                 lane: marker.lane ?? lane,
             }];
         });
@@ -1001,6 +1137,101 @@ function markerLayerSeconds(
             return [];
         });
     });
+}
+
+function makeTimelineTicks(
+    unit: WaveformTimelineUnit,
+    duration: number,
+    sampleRate: number,
+    viewport: TimelineViewport | null,
+): TimelineTick[] {
+    if (!Number.isFinite(duration) || duration <= 0) return [];
+    const activeViewport =
+        viewport ??
+        fullViewport(
+            sampleRate > 0 ? sampleRate : 1,
+            Math.max(1, Math.round(duration * Math.max(1, sampleRate))),
+        );
+    const spanSamples = viewportSpan(activeViewport);
+    if (spanSamples <= 0 || activeViewport.totalSamples <= 0) return [];
+    const startSeconds = activeViewport.startSample / activeViewport.sampleRate;
+    const endSeconds = activeViewport.endSample / activeViewport.sampleRate;
+    const visibleSeconds = Math.max(0.001, endSeconds - startSeconds);
+    const maxTicks = 8;
+
+    if (unit === "samples") {
+        const stepSamples = niceStep(spanSamples / maxTicks);
+        const first = Math.ceil(activeViewport.startSample / stepSamples) * stepSamples;
+        const ticks: TimelineTick[] = [];
+        for (let sample = first; sample <= activeViewport.endSample; sample += stepSamples) {
+            ticks.push({
+                progress: (sample - activeViewport.startSample) / spanSamples,
+                label: formatSampleTick(sample),
+                major: true,
+            });
+        }
+        return ticks.filter((tick) => tick.progress >= 0 && tick.progress <= 1);
+    }
+
+    if (unit === "percent") {
+        const startPercent = activeViewport.startSample / activeViewport.totalSamples * 100;
+        const endPercent = activeViewport.endSample / activeViewport.totalSamples * 100;
+        const stepPercent = niceStep((endPercent - startPercent) / maxTicks);
+        const first = Math.ceil(startPercent / stepPercent) * stepPercent;
+        const ticks: TimelineTick[] = [];
+        for (let percent = first; percent <= endPercent; percent += stepPercent) {
+            const sample = percent / 100 * activeViewport.totalSamples;
+            ticks.push({
+                progress: (sample - activeViewport.startSample) / spanSamples,
+                label: `${formatTickNumber(percent)}%`,
+                major: true,
+            });
+        }
+        return ticks.filter((tick) => tick.progress >= 0 && tick.progress <= 1);
+    }
+
+    const stepSeconds = niceStep(visibleSeconds / maxTicks);
+    const first = Math.ceil(startSeconds / stepSeconds) * stepSeconds;
+    const ticks: TimelineTick[] = [];
+    for (let seconds = first; seconds <= endSeconds; seconds += stepSeconds) {
+        const sample = seconds * activeViewport.sampleRate;
+        ticks.push({
+            progress: (sample - activeViewport.startSample) / spanSamples,
+            label: formatTimelineSeconds(seconds),
+            major: true,
+        });
+    }
+    return ticks.filter((tick) => tick.progress >= 0 && tick.progress <= 1);
+}
+
+function niceStep(rawStep: number): number {
+    if (!Number.isFinite(rawStep) || rawStep <= 0) return 1;
+    const exponent = Math.floor(Math.log10(rawStep));
+    const base = 10 ** exponent;
+    const fraction = rawStep / base;
+    if (fraction <= 1) return base;
+    if (fraction <= 2) return 2 * base;
+    if (fraction <= 5) return 5 * base;
+    return 10 * base;
+}
+
+function formatTimelineSeconds(seconds: number): string {
+    if (seconds < 10) return `${formatTickNumber(seconds)}s`;
+    const minutes = Math.floor(seconds / 60);
+    const wholeSeconds = Math.floor(seconds % 60);
+    return `${minutes}:${String(wholeSeconds).padStart(2, "0")}`;
+}
+
+function formatSampleTick(sample: number): string {
+    if (sample >= 1_000_000) return `${formatTickNumber(sample / 1_000_000)}M`;
+    if (sample >= 1_000) return `${formatTickNumber(sample / 1_000)}k`;
+    return String(Math.round(sample));
+}
+
+function formatTickNumber(value: number): string {
+    if (Math.abs(value) >= 100) return String(Math.round(value));
+    if (Math.abs(value) >= 10) return value.toFixed(1).replace(/\.0$/, "");
+    return value.toFixed(2).replace(/\.?0+$/, "");
 }
 
 function destroyPlayer(ref: { current: Player | null }): void {

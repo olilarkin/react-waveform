@@ -10,6 +10,7 @@ export {
     type WaveformMarkerLane,
     type WaveformMarkerLayer,
     type WaveformMarkerSnapOptions,
+    type WaveformOverlayOptions,
     type WaveformPlayheadFollowOptions,
     type WaveformRangeSelection,
     type WaveformSection,
@@ -21,5 +22,7 @@ export {
     type WaveformSpectrogramReadyInfo,
     type WaveformSpectrogramRegion,
     type WaveformSpectrogramViewMode,
+    type WaveformTimelineOptions,
+    type WaveformTimelineUnit,
     type WaveformDrawingMode,
 } from "./components/WaveformSpectrogramPlayer";

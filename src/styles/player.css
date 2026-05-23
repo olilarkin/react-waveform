@@ -11,7 +11,8 @@
     --wr-ink-faint: var(--wr-color-text-faint, #aaa);
     --wr-border: var(--wr-color-border, #dcdcdc);
     --wr-seek-bg: var(--wr-color-background, #ececec);
-    --wr-accent: var(--wr-color-accent, #e6007e);
+    --wr-accent: var(--wr-color-accent, #38bdf8);
+    --wr-timeline-height: 30px;
     --wr-spectrogram-height: 60px;
     width: 100%;
     height: 240px;
@@ -239,6 +240,7 @@
 .wr-seek-bar:not([data-visuals-ready="true"]) #waveform,
 .wr-seek-bar:not([data-visuals-ready="true"]) #spectrogram-wrap,
 .wr-seek-bar:not([data-visuals-ready="true"]) #playhead,
+.wr-seek-bar:not([data-visuals-ready="true"]) .wr-timeline-strip,
 .wr-seek-bar:not([data-visuals-ready="true"]) .wr-locators,
 .wr-seek-bar:not([data-visuals-ready="true"]) .wr-marker-layers,
 .wr-seek-bar:not([data-visuals-ready="true"]) #loop-region,
@@ -273,17 +275,19 @@
 
 .wr-player #waveform {
     position: absolute;
-    top: 0;
+    top: var(--wr-timeline-height);
     left: 0;
     width: 100%;
-    height: calc(100% - var(--wr-spectrogram-height));
+    height: calc(100% - var(--wr-spectrogram-height) - var(--wr-timeline-height));
     pointer-events: none;
     display: block;
 }
 
 .wr-seek-bar[data-view-mode="waveform"] #waveform,
 .wr-seek-bar[data-view-mode="spectrum"] #spectrogram-wrap {
-    height: 100%;
+    top: var(--wr-timeline-height);
+    bottom: auto;
+    height: calc(100% - var(--wr-timeline-height));
 }
 
 .wr-seek-bar[data-view-mode="spectrum"] #waveform,
@@ -300,6 +304,45 @@
     background: var(--wr-spectrogram-background, #000);
     border-top: 1px solid var(--wr-border);
     overflow: hidden;
+}
+
+.wr-timeline-strip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--wr-timeline-height);
+    border-bottom: 1px solid var(--wr-timeline-border, var(--wr-border));
+    background: var(--wr-timeline-background, color-mix(in srgb, var(--wr-seek-bg) 82%, var(--wr-ink) 18%));
+    color: var(--wr-timeline-color, var(--wr-ink));
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.wr-timeline-axis {
+    position: absolute;
+    inset: 0;
+}
+
+.wr-timeline-tick {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    color: var(--wr-timeline-color, var(--wr-ink-muted));
+    border-left: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+    font-family: var(--wr-font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+    font-size: 9px;
+    line-height: 1;
+    opacity: 0.78;
+}
+
+.wr-timeline-tick span {
+    position: absolute;
+    top: 3px;
+    left: 4px;
+    white-space: nowrap;
 }
 
 @media (max-width: 520px) {
@@ -338,7 +381,22 @@
 }
 
 .wr-marker-layers,
-.wr-locators,
+.wr-locators {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    pointer-events: none;
+}
+
+.wr-marker-layers {
+    top: var(--wr-marker-top, 0px);
+}
+
+.wr-locators {
+    top: var(--wr-timeline-height);
+}
+
 .wr-marker-layer {
     position: absolute;
     inset: 0;
@@ -388,8 +446,8 @@
     font-size: 10px;
     line-height: 1;
     font-family: var(--wr-font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
-    color: currentColor;
-    text-shadow: 0 1px 2px #000;
+    color: var(--wr-locator-label-color, currentColor);
+    text-shadow: var(--wr-locator-label-shadow, none);
 }
 
 .wr-locator-right .wr-locator-label {
@@ -403,11 +461,12 @@
 
 .wr-marker {
     --wr-marker-color: var(--wr-accent);
+    --wr-marker-lane-top: 0px;
+    --wr-marker-triangle-height: 7px;
     position: absolute;
     top: 0;
     bottom: 0;
     width: 0;
-    border-left: 1px solid var(--wr-marker-color);
     color: var(--wr-marker-color);
 }
 
@@ -415,21 +474,19 @@
     content: "";
     position: absolute;
     left: -4px;
+    top: var(--wr-marker-lane-top);
     border-left: 4px solid transparent;
     border-right: 4px solid transparent;
     border-top: 7px solid currentColor;
 }
 
-.wr-marker[data-lane="primary"]::before {
-    top: 0;
-}
-
-.wr-marker[data-lane="secondary"]::before {
-    top: 11px;
-}
-
-.wr-marker[data-lane="tertiary"]::before {
-    top: 22px;
+.wr-marker::after {
+    content: "";
+    position: absolute;
+    top: calc(var(--wr-marker-lane-top) + var(--wr-marker-triangle-height));
+    bottom: 0;
+    left: 0;
+    border-left: 1px solid var(--wr-marker-color);
 }
 
 .wr-marker-label {
@@ -442,23 +499,18 @@
     white-space: nowrap;
     font-size: 10px;
     line-height: 1.2;
-    color: currentColor;
-    text-shadow: 0 1px 2px #000;
-}
-
-.wr-marker[data-lane="secondary"] .wr-marker-label {
-    top: 16px;
-}
-
-.wr-marker[data-lane="tertiary"] .wr-marker-label {
-    top: 27px;
+    color: var(--wr-marker-label-color, currentColor);
+    text-shadow: var(--wr-marker-label-shadow, none);
 }
 
 .wr-player #loop-region {
     position: absolute;
     top: 0;
     height: 100%;
-    background: var(--wr-range-fill, color-mix(in srgb, var(--wr-accent) 22%, transparent));
+    background: var(
+        --wr-range-fill,
+        color-mix(in srgb, var(--wr-range-fill-color, var(--wr-accent)) var(--wr-range-fill-opacity, 22%), transparent)
+    );
     pointer-events: none;
     left: calc(var(--loop-start, 0) * 100cqi);
     width: calc((var(--loop-end, 0) - var(--loop-start, 0)) * 100cqi);
@@ -506,13 +558,14 @@
     gap: var(--wr-space-2);
     font-family: var(--wr-font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
     font-size: 10px;
-    color: #fff;
-    text-shadow: 0 1px 2px #000;
+    color: var(--wr-hover-text-color, #fff);
+    background: var(--wr-hover-text-background, transparent);
+    text-shadow: var(--wr-hover-text-shadow, none);
     pointer-events: none;
 }
 
 .wr-player #stats-sample {
-    top: var(--wr-space-1);
+    top: calc(var(--wr-timeline-height) + var(--wr-space-1));
     left: var(--wr-space-2);
 }
 

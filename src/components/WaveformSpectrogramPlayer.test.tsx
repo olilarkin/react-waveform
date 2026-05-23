@@ -298,6 +298,99 @@ test("applies appearance options as css variables", () => {
     expect(player?.style.getPropertyValue("--wr-spectrogram-background")).toBe("#101010");
 });
 
+test("applies timeline options as css variables and can hide the strip", () => {
+    const { container, rerender } = render(
+        <WaveformSpectrogramPlayer
+            metadata={{ name: "empty.wav" }}
+            timelineOptions={{
+                height: 42,
+                backgroundColor: "#20242c",
+                textColor: "#f8fafc",
+                borderColor: "#475569",
+            }}
+        />,
+    );
+    const player = container.querySelector<HTMLElement>(".wr-player");
+    expect(player?.style.getPropertyValue("--wr-timeline-height")).toBe("42px");
+    expect(player?.style.getPropertyValue("--wr-timeline-background")).toBe("#20242c");
+    expect(player?.style.getPropertyValue("--wr-timeline-color")).toBe("#f8fafc");
+    expect(player?.style.getPropertyValue("--wr-timeline-border")).toBe("#475569");
+    expect(container.querySelector(".wr-timeline-strip")).not.toBeNull();
+
+    rerender(
+        <WaveformSpectrogramPlayer
+            metadata={{ name: "empty.wav" }}
+            timelineOptions={{ visible: false }}
+        />,
+    );
+    expect(player?.style.getPropertyValue("--wr-timeline-height")).toBe("0px");
+    expect(container.querySelector(".wr-timeline-strip")).toBeNull();
+});
+
+test("applies overlay options to hover text and markers", async () => {
+    const { container } = render(
+        <WaveformSpectrogramPlayer
+            source={new Blob(["data"], { type: "audio/wav" })}
+            overlayOptions={{
+                hoverTextColor: "#f8fafc",
+                hoverTextBackgroundColor: "rgba(0, 0, 0, 0.3)",
+                hoverTextShadow: false,
+                markerTop: 18,
+                markerColor: "#ff00aa",
+                markerLabelColor: "#00ffee",
+                markerLabelShadow: true,
+                markerLabelShadowColor: "#101010",
+                locatorLabelColor: "#ffaa00",
+                locatorLabelShadow: false,
+                rangeFillColor: "#ff00aa",
+                rangeFillOpacity: 0.25,
+                rangeHandleColor: "#ff00aa",
+            }}
+            markerLayers={[
+                {
+                    id: "beats",
+                    color: "#0af",
+                    markers: [{ id: "beat-1", normalized: 0.5, label: "1" }],
+                },
+            ]}
+        />,
+    );
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    mockAudio.dispatchEvent(new Event("loadedmetadata"));
+
+    const player = container.querySelector<HTMLElement>(".wr-player");
+    expect(player?.style.getPropertyValue("--wr-hover-text-color")).toBe("#f8fafc");
+    expect(player?.style.getPropertyValue("--wr-hover-text-background")).toBe("rgba(0, 0, 0, 0.3)");
+    expect(player?.style.getPropertyValue("--wr-hover-text-shadow")).toBe("none");
+    expect(player?.style.getPropertyValue("--wr-marker-top")).toBe("18px");
+    expect(player?.style.getPropertyValue("--wr-marker-label-color")).toBe("#00ffee");
+    expect(player?.style.getPropertyValue("--wr-marker-label-shadow")).toBe("0 1px 2px #101010");
+    expect(player?.style.getPropertyValue("--wr-locator-label-color")).toBe("#ffaa00");
+    expect(player?.style.getPropertyValue("--wr-locator-label-shadow")).toBe("none");
+    expect(player?.style.getPropertyValue("--wr-range-fill-color")).toBe("#ff00aa");
+    expect(player?.style.getPropertyValue("--wr-range-fill-opacity")).toBe("25%");
+    expect(player?.style.getPropertyValue("--wr-range-fill")).toBe("color-mix(in srgb, #ff00aa 25%, transparent)");
+    expect(player?.style.getPropertyValue("--wr-range-handle")).toBe("#ff00aa");
+
+    await waitFor(() => {
+        const marker = container.querySelector<HTMLElement>(".wr-marker");
+        expect(marker?.style.getPropertyValue("--wr-marker-color")).toBe("#ff00aa");
+    });
+});
+
+test("defaults overlay text shadows off", () => {
+    const { container } = render(
+        <WaveformSpectrogramPlayer
+            metadata={{ name: "empty.wav" }}
+            overlayOptions={{}}
+        />,
+    );
+    const player = container.querySelector<HTMLElement>(".wr-player");
+    expect(player?.style.getPropertyValue("--wr-hover-text-shadow")).toBe("none");
+    expect(player?.style.getPropertyValue("--wr-marker-label-shadow")).toBe("none");
+    expect(player?.style.getPropertyValue("--wr-locator-label-shadow")).toBe("none");
+});
+
 test("renders marker layers in sync with viewport changes", async () => {
     const { container } = render(
         <WaveformSpectrogramPlayer
@@ -342,7 +435,7 @@ test("renders marker layers in sync with viewport changes", async () => {
     });
     expect(container.querySelector("[data-marker-id='beat-2']")).toBeNull();
     expect(container.querySelector("[data-layer-id='hidden']")).toBeNull();
-    expect(screen.getByText("1")).not.toBeNull();
+    expect(screen.getAllByText("1").length).toBeGreaterThan(0);
 });
 
 test("passes marker snap options and updates snap markers from marker layers", async () => {

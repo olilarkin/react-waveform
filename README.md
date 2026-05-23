@@ -79,6 +79,9 @@ export function AudioInspector() {
 - `rangeSelection?: boolean` defaults to `false`
 - `loopPlayback?: boolean` defaults to `false`
 - `loopSelection?: boolean` legacy alias for enabling both range selection and loop playback
+- `timelineUnit?: "seconds" | "samples" | "percent"` defaults to `"seconds"`
+- `timelineOptions?: { visible?: boolean; height?: number | string; backgroundColor?: string; textColor?: string; borderColor?: string }`
+- `overlayOptions?: { hoverTextColor?: string; hoverTextBackgroundColor?: string; hoverTextShadow?: boolean; hoverTextShadowColor?: string; markerTop?: number | string; markerColor?: string; markerLabelColor?: string; markerLabelShadow?: boolean; markerLabelShadowColor?: string; locatorLabelColor?: string; locatorLabelShadow?: boolean; locatorLabelShadowColor?: string; rangeFillColor?: string; rangeFillOpacity?: number; rangeHandleColor?: string }`
 - `waveformDrawingMode?: "frequency" | "sections" | "solid"` defaults to `"solid"`
 - `sections?: Array<{ id: string | number; startSeconds?: number; endSeconds?: number; startNormalized?: number; endNormalized?: number; color: string; label?: string }>` used when `waveformDrawingMode` is `"sections"`
 - `spectrogramOptions?: { colorMap?: "inferno" | "jet" | "magma" | "viridis" | "grayscale"; contrast?: number; range?: number }`
@@ -168,7 +171,20 @@ Useful CSS variables:
 
 ```css
 .wr-player {
-  --wr-accent: #e6007e;
+  --wr-accent: #38bdf8;
+  --wr-timeline-height: 30px;
+  --wr-timeline-background: #d6dae1;
+  --wr-timeline-color: #15171a;
+  --wr-hover-text-color: #fff;
+  --wr-hover-text-shadow: none;
+  --wr-marker-top: 0px;
+  --wr-marker-label-color: currentColor;
+  --wr-marker-label-shadow: none;
+  --wr-locator-label-color: currentColor;
+  --wr-locator-label-shadow: none;
+  --wr-range-fill-color: #38bdf8;
+  --wr-range-fill-opacity: 22%;
+  --wr-range-handle: #38bdf8;
   --wr-spectrogram-height: 60px;
   --wr-color-text: #111;
   --wr-color-text-muted: #666;
