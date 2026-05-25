@@ -91,6 +91,9 @@ beforeEach(() => {
     mockAudio.paused = true;
     mockAudio.play = play;
     mockAudio.pause = pause;
+    Element.prototype.setPointerCapture ??= vi.fn();
+    Element.prototype.releasePointerCapture ??= vi.fn();
+    Element.prototype.hasPointerCapture ??= vi.fn(() => true);
 });
 
 test("shows visual loading until analysis completes", async () => {
@@ -481,6 +484,45 @@ test("passes marker snap options and updates snap markers from marker layers", a
     await waitFor(() => expect(setSnapMarkers).toHaveBeenCalledWith([2]));
 });
 
+test("drags markers through the marker move callback", async () => {
+    const onMarkerMove = vi.fn();
+    const { container } = render(
+        <WaveformSpectrogramPlayer
+            source={new Blob(["data"], { type: "audio/wav" })}
+            markerLayers={[
+                {
+                    id: "beats",
+                    markers: [{ id: "one", normalized: 0.25, label: "1" }],
+                },
+            ]}
+            onMarkerMove={onMarkerMove}
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    mockAudio.dispatchEvent(new Event("loadedmetadata"));
+    const seekBar = container.querySelector<HTMLElement>("#seek-bar");
+    seekBar!.getBoundingClientRect = vi.fn(() => ({
+        x: 0,
+        y: 0,
+        width: 1000,
+        height: 200,
+        top: 0,
+        right: 1000,
+        bottom: 200,
+        left: 0,
+        toJSON: () => ({}),
+    }));
+
+    await waitFor(() => expect(container.querySelector("[data-marker-id='one']")).not.toBeNull());
+    const marker = container.querySelector<HTMLElement>("[data-marker-id='one']")!;
+    fireEvent.pointerDown(marker, { button: 0, pointerId: 1, clientX: 250 });
+    fireEvent.pointerMove(marker, { pointerId: 1, clientX: 500 });
+    fireEvent.pointerUp(marker, { pointerId: 1, clientX: 500 });
+
+    expect(onMarkerMove).toHaveBeenCalledWith("beats", "one", 6.5);
+});
+
 test("renders locators and exposes locator controls", async () => {
     const ref = createRef<WaveformSpectrogramPlayerHandle>();
     const onLocatorsChange = vi.fn();
@@ -488,7 +530,7 @@ test("renders locators and exposes locator controls", async () => {
         <WaveformSpectrogramPlayer
             ref={ref}
             source={new Blob(["data"], { type: "audio/wav" })}
-            locatorControls={{ enabled: true, color: "#fa0" }}
+            locatorControls={{ enabled: true, color: "#fa0", top: 14 }}
             defaultLocators={{ leftSeconds: 2.5, rightSeconds: 7.5 }}
             onLocatorsChange={onLocatorsChange}
         />,
@@ -500,8 +542,31 @@ test("renders locators and exposes locator controls", async () => {
     await waitFor(() => {
         const left = container.querySelector<HTMLElement>(".wr-locator-left");
         const right = container.querySelector<HTMLElement>(".wr-locator-right");
+        const locatorsLayer = container.querySelector<HTMLElement>(".wr-locators");
         expect(left?.style.left).toBe("20%");
         expect(right?.style.left).toBe("60%");
+        expect(locatorsLayer?.style.getPropertyValue("--wr-locator-top")).toBe("14px");
+    });
+    const seekBar = container.querySelector<HTMLElement>("#seek-bar");
+    seekBar!.getBoundingClientRect = vi.fn(() => ({
+        x: 0,
+        y: 0,
+        width: 1000,
+        height: 200,
+        top: 0,
+        right: 1000,
+        bottom: 200,
+        left: 0,
+        toJSON: () => ({}),
+    }));
+
+    const leftLocator = container.querySelector<HTMLElement>(".wr-locator-left")!;
+    fireEvent.pointerDown(leftLocator, { button: 0, pointerId: 2, clientX: 200 });
+    fireEvent.pointerMove(leftLocator, { pointerId: 2, clientX: 300 });
+    fireEvent.pointerUp(leftLocator, { pointerId: 2, clientX: 300 });
+    expect(onLocatorsChange).toHaveBeenLastCalledWith({
+        leftSeconds: 3.9,
+        rightSeconds: 7.5,
     });
 
     ref.current?.setLocators(9, 3);

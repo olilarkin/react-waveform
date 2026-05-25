@@ -231,7 +231,7 @@
     min-height: 0;
     position: relative;
     background: var(--wr-seek-bg);
-    cursor: pointer;
+    cursor: text;
     touch-action: none;
     container-type: inline-size;
     overflow: hidden;
@@ -394,7 +394,7 @@
 }
 
 .wr-locators {
-    top: var(--wr-timeline-height);
+    top: var(--wr-locator-top, 0px);
 }
 
 .wr-marker-layer {
@@ -419,20 +419,29 @@
     width: 0;
     border-left: 2px solid var(--wr-locator-color);
     color: var(--wr-locator-color);
+    cursor: ew-resize;
+    pointer-events: auto;
 }
 
 .wr-locator::before {
     content: "";
     position: absolute;
     top: 0;
-    left: -5px;
     width: 10px;
     height: 10px;
     background: currentColor;
 }
 
 .wr-locator-left::before {
+    left: 0;
+}
+
+.wr-locator-left::before {
     clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.wr-locator-right::before {
+    right: 0;
 }
 
 .wr-locator-right::before {
@@ -466,14 +475,17 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 0;
+    width: 16px;
     color: var(--wr-marker-color);
+    cursor: ew-resize;
+    pointer-events: auto;
+    transform: translateX(-8px);
 }
 
 .wr-marker::before {
     content: "";
     position: absolute;
-    left: -4px;
+    left: 4px;
     top: var(--wr-marker-lane-top);
     border-left: 4px solid transparent;
     border-right: 4px solid transparent;
@@ -485,14 +497,14 @@
     position: absolute;
     top: calc(var(--wr-marker-lane-top) + var(--wr-marker-triangle-height));
     bottom: 0;
-    left: 0;
+    left: 8px;
     border-left: 1px solid var(--wr-marker-color);
 }
 
 .wr-marker-label {
     position: absolute;
     top: 5px;
-    left: 5px;
+    left: 13px;
     max-width: 96px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -503,6 +515,20 @@
     text-shadow: var(--wr-marker-label-shadow, none);
 }
 
+.wr-locator:hover,
+.wr-locator:focus-visible,
+.wr-marker[data-draggable="true"]:hover,
+.wr-marker[data-draggable="true"]:focus-visible {
+    filter: brightness(1.18);
+}
+
+.wr-locator:hover::before,
+.wr-locator:focus-visible::before,
+.wr-marker[data-draggable="true"]:hover::before,
+.wr-marker[data-draggable="true"]:focus-visible::before {
+    filter: drop-shadow(0 0 3px currentColor);
+}
+
 .wr-player #loop-region {
     position: absolute;
     top: 0;
@@ -511,7 +537,8 @@
         --wr-range-fill,
         color-mix(in srgb, var(--wr-range-fill-color, var(--wr-accent)) var(--wr-range-fill-opacity, 22%), transparent)
     );
-    pointer-events: none;
+    cursor: pointer;
+    pointer-events: auto;
     left: calc(var(--loop-start, 0) * 100cqi);
     width: calc((var(--loop-end, 0) - var(--loop-start, 0)) * 100cqi);
     z-index: 1;

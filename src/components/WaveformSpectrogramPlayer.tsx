@@ -137,6 +137,7 @@ export type WaveformLocatorOptions = {
     enabled?: boolean;
     color?: string;
     showLabels?: boolean;
+    top?: number | string;
 };
 
 export type WaveformAppearanceOptions = {
@@ -203,6 +204,7 @@ export type WaveformSpectrogramPlayerProps = {
     onRangeChange?(range: WaveformRangeSelection): void;
     onRegionChange?(region: WaveformSpectrogramRegion): void;
     onLocatorsChange?(locators: WaveformLocators): void;
+    onMarkerMove?(layerId: string, markerId: string, seconds: number): void;
     onMetricsChange?(metrics: LiveMetrics): void;
     onError?(error: WaveformSpectrogramError): void;
 };
@@ -246,6 +248,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         onRangeChange,
         onRegionChange,
         onLocatorsChange,
+        onMarkerMove,
         onMetricsChange,
         onError,
     },
@@ -262,6 +265,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
     const decoderInfoRef = useRef<{ channels?: number; sampleRate?: number }>({});
     const activeRangeRef = useRef<WaveformRangeSelection>(defaultRange);
     const appliedRangeKeyRef = useRef<string>("unapplied");
+    const overlayDragRef = useRef<OverlayDragState | null>(null);
 
     const [loading, setLoading] = useState(false);
     const [playing, setPlaying] = useState(false);
@@ -310,6 +314,59 @@ export const WaveformSpectrogramPlayer = forwardRef<
     const commitLocators = (nextLocators: WaveformLocators) => {
         if (locators === undefined) setInternalLocators(nextLocators);
         onLocatorsChange?.(nextLocators);
+    };
+
+    const secondsAtClientX = (clientX: number): number | null => {
+        const seekBar = seekBarRef.current;
+        if (!seekBar || !Number.isFinite(duration) || duration <= 0) return null;
+        const rect = seekBar.getBoundingClientRect();
+        if (rect.width <= 0) return null;
+        const progress = clamp((clientX - rect.left) / rect.width, 0, 1);
+        const activeViewport =
+            viewport ??
+            fullViewport(sampleRate, Math.max(1, Math.round(duration * sampleRate)));
+        const sample = activeViewport.startSample + progress * viewportSpan(activeViewport);
+        return clamp(sample / activeViewport.sampleRate, 0, duration);
+    };
+
+    const beginOverlayDrag = (
+        event: React.PointerEvent<HTMLElement>,
+        nextDrag: OverlayDragState,
+    ) => {
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        overlayDragRef.current = nextDrag;
+    };
+
+    const dragOverlay = (event: React.PointerEvent<HTMLElement>) => {
+        const drag = overlayDragRef.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const seconds = secondsAtClientX(event.clientX);
+        if (seconds === null) return;
+        if (drag.kind === "locator") {
+            if (!activeLocators) return;
+            commitLocators(
+                drag.side === "left"
+                    ? { leftSeconds: Math.min(seconds, activeLocators.rightSeconds), rightSeconds: activeLocators.rightSeconds }
+                    : { leftSeconds: activeLocators.leftSeconds, rightSeconds: Math.max(seconds, activeLocators.leftSeconds) },
+            );
+        } else {
+            onMarkerMove?.(drag.layerId, drag.markerId, seconds);
+        }
+    };
+
+    const endOverlayDrag = (event: React.PointerEvent<HTMLElement>) => {
+        const drag = overlayDragRef.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+        overlayDragRef.current = null;
     };
 
     useImperativeHandle(ref, () => ({
@@ -746,11 +803,20 @@ export const WaveformSpectrogramPlayer = forwardRef<
                         aria-hidden="true"
                         style={{
                             "--wr-locator-color": locatorOptions.color,
+                            "--wr-locator-top": locatorOptions.top,
                         } as CSSProperties}
                     >
                         <div
                             className="wr-locator wr-locator-left"
                             style={{ left: `${renderedLocators.leftProgress * 100}%` }}
+                            onPointerDownCapture={(event) => beginOverlayDrag(event, {
+                                kind: "locator",
+                                side: "left",
+                                pointerId: event.pointerId,
+                            })}
+                            onPointerMove={dragOverlay}
+                            onPointerUp={endOverlayDrag}
+                            onPointerCancel={endOverlayDrag}
                         >
                             {locatorOptions.showLabels ? (
                                 <span className="wr-locator-label">L</span>
@@ -759,6 +825,14 @@ export const WaveformSpectrogramPlayer = forwardRef<
                         <div
                             className="wr-locator wr-locator-right"
                             style={{ left: `${renderedLocators.rightProgress * 100}%` }}
+                            onPointerDownCapture={(event) => beginOverlayDrag(event, {
+                                kind: "locator",
+                                side: "right",
+                                pointerId: event.pointerId,
+                            })}
+                            onPointerMove={dragOverlay}
+                            onPointerUp={endOverlayDrag}
+                            onPointerCancel={endOverlayDrag}
                         >
                             {locatorOptions.showLabels ? (
                                 <span className="wr-locator-label">R</span>
@@ -785,10 +859,20 @@ export const WaveformSpectrogramPlayer = forwardRef<
                                         data-marker-id={marker.id}
                                         data-lane={marker.lane}
                                         title={marker.label}
+                                        data-draggable={onMarkerMove ? true : undefined}
                                         style={{
                                             left: `${marker.progress * 100}%`,
                                             "--wr-marker-color": marker.color,
                                         } as CSSProperties}
+                                        onPointerDownCapture={onMarkerMove ? (event) => beginOverlayDrag(event, {
+                                            kind: "marker",
+                                            layerId: layer.id,
+                                            markerId: marker.id,
+                                            pointerId: event.pointerId,
+                                        }) : undefined}
+                                        onPointerMove={onMarkerMove ? dragOverlay : undefined}
+                                        onPointerUp={onMarkerMove ? endOverlayDrag : undefined}
+                                        onPointerCancel={onMarkerMove ? endOverlayDrag : undefined}
                                     >
                                         {marker.label ? (
                                             <span className="wr-marker-label">{marker.label}</span>
@@ -844,6 +928,10 @@ type RenderedLocators = {
     rightProgress: number;
 };
 
+type OverlayDragState =
+    | { kind: "locator"; side: "left" | "right"; pointerId: number }
+    | { kind: "marker"; layerId: string; markerId: string; pointerId: number };
+
 type TimelineTick = {
     progress: number;
     label: string;
@@ -854,6 +942,7 @@ type NormalizedLocatorOptions = {
     enabled: boolean;
     color: string;
     showLabels: boolean;
+    top: string;
 };
 
 function normalizeLocatorOptions(
@@ -864,6 +953,7 @@ function normalizeLocatorOptions(
             enabled: true,
             color: "var(--wr-accent)",
             showLabels: true,
+            top: "0px",
         };
     }
     if (typeof options === "object" && options !== null) {
@@ -871,12 +961,14 @@ function normalizeLocatorOptions(
             enabled: options.enabled !== false,
             color: options.color ?? "var(--wr-accent)",
             showLabels: options.showLabels !== false,
+            top: cssLength(options.top) ?? "0px",
         };
     }
     return {
         enabled: false,
         color: "var(--wr-accent)",
         showLabels: true,
+        top: "0px",
     };
 }
 
@@ -959,11 +1051,17 @@ function setCssLengthVar(
     name: string,
     value: number | string | undefined,
 ): void {
+    const length = cssLength(value);
+    if (length) vars[name] = length;
+}
+
+function cssLength(value: number | string | undefined): string | undefined {
     if (typeof value === "number" && Number.isFinite(value)) {
-        vars[name] = `${Math.max(0, value)}px`;
+        return `${Math.max(0, value)}px`;
     } else if (typeof value === "string" && value.length > 0) {
-        vars[name] = value;
+        return value;
     }
+    return undefined;
 }
 
 function cssPercentage(

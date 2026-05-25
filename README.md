@@ -94,7 +94,7 @@ export function AudioInspector() {
 - `snapToMarkers?: boolean | { enabled?: boolean; radiusPx?: number }` defaults to `false`
 - `locators?: { leftSeconds: number; rightSeconds: number } | null`
 - `defaultLocators?: { leftSeconds: number; rightSeconds: number } | null`
-- `locatorControls?: boolean | { enabled?: boolean; color?: string; showLabels?: boolean }` defaults to `false`
+- `locatorControls?: boolean | { enabled?: boolean; color?: string; showLabels?: boolean; top?: number | string }` defaults to `false`
 - `appearance?: { accentColor?: string; textColor?: string; mutedTextColor?: string; faintTextColor?: string; borderColor?: string; backgroundColor?: string; playheadColor?: string; rangeFillColor?: string; rangeHandleColor?: string; spectrogramBackgroundColor?: string }`
 - `className?: string`
 - `style?: React.CSSProperties`
@@ -104,6 +104,7 @@ export function AudioInspector() {
 - `onRangeChange(range)`
 - `onRegionChange(region)`
 - `onLocatorsChange(locators)`
+- `onMarkerMove(layerId, markerId, seconds)`
 - `onMetricsChange(metrics)`
 - `onError(error)`
 

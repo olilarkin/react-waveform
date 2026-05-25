@@ -22,35 +22,98 @@ import "./style.css";
 
 import demoAudioUrl from "../../../src/internal/metadata/__fixtures__/mp3-cbr128-stereo-44100.mp3?url";
 
-type AppearancePreset = "default" | "studio" | "contrast";
+type StylePresetId = "default" | "studio" | "contrast";
 
-const APPEARANCES: Record<AppearancePreset, WaveformAppearanceOptions | undefined> = {
-    default: undefined,
-    studio: {
-        accentColor: "#38bdf8",
-        textColor: "#101114",
-        mutedTextColor: "#5b616e",
-        faintTextColor: "#9aa1ae",
-        borderColor: "#d7dbe3",
-        backgroundColor: "#f0f2f5",
-        playheadColor: "#38bdf8",
-        rangeFillColor: "rgba(56, 189, 248, 0.16)",
+type DemoStylePreset = {
+    appearance?: WaveformAppearanceOptions;
+    locatorColor: string;
+    timelineBackgroundColor: string;
+    timelineTextColor: string;
+    hoverTextColor: string;
+    hoverTextShadowColor: string;
+    markerColor: string;
+    markerLabelColor: string;
+    markerLabelShadowColor: string;
+    locatorLabelColor: string;
+    locatorLabelShadowColor: string;
+    rangeFillColor: string;
+    rangeFillOpacity: number;
+    rangeHandleColor: string;
+};
+
+const STYLE_PRESETS: Record<StylePresetId, DemoStylePreset> = {
+    default: {
+        locatorColor: "#f97316",
+        timelineBackgroundColor: "#d6dae1",
+        timelineTextColor: "#15171a",
+        hoverTextColor: "#ffffff",
+        hoverTextShadowColor: "#000000",
+        markerColor: "#38bdf8",
+        markerLabelColor: "#ffffff",
+        markerLabelShadowColor: "#000000",
+        locatorLabelColor: "#ffffff",
+        locatorLabelShadowColor: "#000000",
+        rangeFillColor: "#38bdf8",
+        rangeFillOpacity: 0.22,
         rangeHandleColor: "#38bdf8",
-        spectrogramBackgroundColor: "#101114",
+    },
+    studio: {
+        appearance: {
+            accentColor: "#38bdf8",
+            textColor: "#101114",
+            mutedTextColor: "#5b616e",
+            faintTextColor: "#9aa1ae",
+            borderColor: "#d7dbe3",
+            backgroundColor: "#f0f2f5",
+            playheadColor: "#38bdf8",
+            rangeFillColor: "rgba(56, 189, 248, 0.16)",
+            rangeHandleColor: "#38bdf8",
+            spectrogramBackgroundColor: "#101114",
+        },
+        locatorColor: "#f97316",
+        timelineBackgroundColor: "#d6dae1",
+        timelineTextColor: "#15171a",
+        hoverTextColor: "#ffffff",
+        hoverTextShadowColor: "#000000",
+        markerColor: "#38bdf8",
+        markerLabelColor: "#ffffff",
+        markerLabelShadowColor: "#000000",
+        locatorLabelColor: "#ffffff",
+        locatorLabelShadowColor: "#000000",
+        rangeFillColor: "#38bdf8",
+        rangeFillOpacity: 0.22,
+        rangeHandleColor: "#38bdf8",
     },
     contrast: {
-        accentColor: "#007a78",
-        textColor: "#f5f7fa",
-        mutedTextColor: "#b7c0cc",
-        faintTextColor: "#66717f",
-        borderColor: "#4b5563",
-        backgroundColor: "#1f2933",
-        playheadColor: "#50e3c2",
-        rangeFillColor: "rgba(80, 227, 194, 0.22)",
+        appearance: {
+            accentColor: "#007a78",
+            textColor: "#f5f7fa",
+            mutedTextColor: "#b7c0cc",
+            faintTextColor: "#66717f",
+            borderColor: "#4b5563",
+            backgroundColor: "#1f2933",
+            playheadColor: "#50e3c2",
+            rangeFillColor: "rgba(80, 227, 194, 0.22)",
+            rangeHandleColor: "#50e3c2",
+            spectrogramBackgroundColor: "#05070a",
+        },
+        locatorColor: "#f97316",
+        timelineBackgroundColor: "#28313d",
+        timelineTextColor: "#f5f7fa",
+        hoverTextColor: "#f5f7fa",
+        hoverTextShadowColor: "#000000",
+        markerColor: "#50e3c2",
+        markerLabelColor: "#f5f7fa",
+        markerLabelShadowColor: "#000000",
+        locatorLabelColor: "#f5f7fa",
+        locatorLabelShadowColor: "#000000",
+        rangeFillColor: "#50e3c2",
+        rangeFillOpacity: 0.24,
         rangeHandleColor: "#50e3c2",
-        spectrogramBackgroundColor: "#05070a",
     },
 };
+const DEFAULT_STYLE_PRESET_ID: StylePresetId = "studio";
+const DEFAULT_STYLE_PRESET = STYLE_PRESETS[DEFAULT_STYLE_PRESET_ID];
 const DEFAULT_RANGE = { startSeconds: 0.1, endSeconds: 0.35 };
 const DEFAULT_LOCATORS = { leftSeconds: 0.15, rightSeconds: 0.45 };
 
@@ -65,37 +128,45 @@ function Demo() {
     const [followPlayback, setFollowPlayback] = useState(true);
     const [snapToMarkers, setSnapToMarkers] = useState(true);
     const [locatorControls, setLocatorControls] = useState(true);
-    const [locatorColor, setLocatorColor] = useState("#f97316");
+    const [locatorColor, setLocatorColor] = useState(DEFAULT_STYLE_PRESET.locatorColor);
     const [locatorLabelsVisible, setLocatorLabelsVisible] = useState(true);
+    const [locatorTop, setLocatorTop] = useState(0);
     const [analysisCache, setAnalysisCache] = useState(true);
     const [markersVisible, setMarkersVisible] = useState(true);
     const [timelineUnit, setTimelineUnit] = useState<WaveformTimelineUnit>("seconds");
     const [timelineVisible, setTimelineVisible] = useState(true);
     const [timelineHeight, setTimelineHeight] = useState(30);
-    const [timelineBackgroundColor, setTimelineBackgroundColor] = useState("#d6dae1");
-    const [timelineTextColor, setTimelineTextColor] = useState("#15171a");
-    const [hoverTextColor, setHoverTextColor] = useState("#ffffff");
+    const [timelineBackgroundColor, setTimelineBackgroundColor] = useState(
+        DEFAULT_STYLE_PRESET.timelineBackgroundColor,
+    );
+    const [timelineTextColor, setTimelineTextColor] = useState(DEFAULT_STYLE_PRESET.timelineTextColor);
+    const [hoverTextColor, setHoverTextColor] = useState(DEFAULT_STYLE_PRESET.hoverTextColor);
     const [hoverTextShadow, setHoverTextShadow] = useState(false);
-    const [hoverTextShadowColor, setHoverTextShadowColor] = useState("#000000");
+    const [hoverTextShadowColor, setHoverTextShadowColor] = useState(DEFAULT_STYLE_PRESET.hoverTextShadowColor);
     const [markerTop, setMarkerTop] = useState(0);
-    const [markerColor, setMarkerColor] = useState("#38bdf8");
-    const [markerLabelColor, setMarkerLabelColor] = useState("#ffffff");
+    const [markerColor, setMarkerColor] = useState(DEFAULT_STYLE_PRESET.markerColor);
+    const [markerLabelColor, setMarkerLabelColor] = useState(DEFAULT_STYLE_PRESET.markerLabelColor);
     const [markerLabelShadow, setMarkerLabelShadow] = useState(false);
-    const [markerLabelShadowColor, setMarkerLabelShadowColor] = useState("#000000");
-    const [locatorLabelColor, setLocatorLabelColor] = useState("#ffffff");
+    const [markerLabelShadowColor, setMarkerLabelShadowColor] = useState(
+        DEFAULT_STYLE_PRESET.markerLabelShadowColor,
+    );
+    const [locatorLabelColor, setLocatorLabelColor] = useState(DEFAULT_STYLE_PRESET.locatorLabelColor);
     const [locatorLabelShadow, setLocatorLabelShadow] = useState(false);
-    const [locatorLabelShadowColor, setLocatorLabelShadowColor] = useState("#000000");
-    const [rangeFillColor, setRangeFillColor] = useState("#38bdf8");
-    const [rangeFillOpacity, setRangeFillOpacity] = useState(0.22);
-    const [rangeHandleColor, setRangeHandleColor] = useState("#38bdf8");
+    const [locatorLabelShadowColor, setLocatorLabelShadowColor] = useState(
+        DEFAULT_STYLE_PRESET.locatorLabelShadowColor,
+    );
+    const [rangeFillColor, setRangeFillColor] = useState(DEFAULT_STYLE_PRESET.rangeFillColor);
+    const [rangeFillOpacity, setRangeFillOpacity] = useState(DEFAULT_STYLE_PRESET.rangeFillOpacity);
+    const [rangeHandleColor, setRangeHandleColor] = useState(DEFAULT_STYLE_PRESET.rangeHandleColor);
     const [waveformDrawingMode, setWaveformDrawingMode] = useState<WaveformDrawingMode>("solid");
     const [spectrogramColorMap, setSpectrogramColorMap] = useState<SpectrogramColorMap>("inferno");
     const [spectrogramContrast, setSpectrogramContrast] = useState(0.5);
     const [spectrogramRange, setSpectrogramRange] = useState(1);
-    const [appearance, setAppearance] = useState<AppearancePreset>("studio");
+    const [stylePreset, setStylePreset] = useState<StylePresetId>(DEFAULT_STYLE_PRESET_ID);
     const [ready, setReady] = useState<WaveformSpectrogramReadyInfo | null>(null);
     const [range, setRange] = useState<WaveformRangeSelection>(DEFAULT_RANGE);
     const [locators, setLocators] = useState<WaveformLocators>(DEFAULT_LOCATORS);
+    const [markerPositions, setMarkerPositions] = useState<Record<string, number>>({});
     const [position, setPosition] = useState(0);
     const [playing, setPlaying] = useState(false);
     const [metrics, setMetrics] = useState<WaveformSpectrogramMetrics | null>(null);
@@ -103,8 +174,8 @@ function Demo() {
 
     const duration = ready?.duration ?? 0;
     const markerLayers = useMemo(
-        () => makeMarkerLayers(duration, markersVisible),
-        [duration, markersVisible],
+        () => makeMarkerLayers(duration, markersVisible, markerPositions),
+        [duration, markersVisible, markerPositions],
     );
     const markerRows = useMemo(
         () => makeMarkerRows(markerLayers, duration, markerColor),
@@ -182,8 +253,12 @@ function Demo() {
         [snapToMarkers],
     );
     const locatorOptions = useMemo(
-        () => (locatorControls ? { enabled: true, color: locatorColor, showLabels: locatorLabelsVisible } : false),
-        [locatorControls, locatorColor, locatorLabelsVisible],
+        () => (
+            locatorControls
+                ? { enabled: true, color: locatorColor, showLabels: locatorLabelsVisible, top: locatorTop }
+                : false
+        ),
+        [locatorControls, locatorColor, locatorLabelsVisible, locatorTop],
     );
     const handleReady = useCallback((info: WaveformSpectrogramReadyInfo) => {
         setReady(info);
@@ -254,6 +329,31 @@ function Demo() {
         player.current?.setLocators(left, right);
     };
 
+    const handleMarkerMove = useCallback((layerId: string, markerId: string, seconds: number) => {
+        setMarkerPositions((current) => ({
+            ...current,
+            [`${layerId}:${markerId}`]: seconds,
+        }));
+    }, []);
+
+    const applyStylePreset = (presetId: StylePresetId) => {
+        const preset = STYLE_PRESETS[presetId];
+        setStylePreset(presetId);
+        setLocatorColor(preset.locatorColor);
+        setTimelineBackgroundColor(preset.timelineBackgroundColor);
+        setTimelineTextColor(preset.timelineTextColor);
+        setHoverTextColor(preset.hoverTextColor);
+        setHoverTextShadowColor(preset.hoverTextShadowColor);
+        setMarkerColor(preset.markerColor);
+        setMarkerLabelColor(preset.markerLabelColor);
+        setMarkerLabelShadowColor(preset.markerLabelShadowColor);
+        setLocatorLabelColor(preset.locatorLabelColor);
+        setLocatorLabelShadowColor(preset.locatorLabelShadowColor);
+        setRangeFillColor(preset.rangeFillColor);
+        setRangeFillOpacity(preset.rangeFillOpacity);
+        setRangeHandleColor(preset.rangeHandleColor);
+    };
+
     return (
         <main>
             <header className="demo-header">
@@ -312,19 +412,6 @@ function Demo() {
                     <legend>Overlays</legend>
                     <Toggle label="Marker layers" checked={markersVisible} onChange={setMarkersVisible} />
                     <Toggle label="Locators" checked={locatorControls} onChange={setLocatorControls} />
-                    <Toggle
-                        label="Locator labels"
-                        checked={locatorLabelsVisible}
-                        onChange={setLocatorLabelsVisible}
-                    />
-                    <div className="color-controls single-color-control">
-                        <ColorInput
-                            label="Locator color"
-                            value={locatorColor}
-                            disabled={!locatorControls}
-                            onChange={setLocatorColor}
-                        />
-                    </div>
                     <div className="button-row">
                         <button type="button" onClick={setDemoLocators} disabled={!duration}>
                             Set locators
@@ -439,25 +526,30 @@ function Demo() {
                             </button>
                         ))}
                     </div>
-                    <div className="segmented appearance-segmented">
+                </fieldset>
+
+                <fieldset className="panel">
+                    <legend>Style</legend>
+                    <div className="segmented">
                         {(["default", "studio", "contrast"] as const).map((preset) => (
                             <button
                                 key={preset}
                                 type="button"
-                                aria-pressed={appearance === preset}
-                                onClick={() => setAppearance(preset)}
+                                aria-pressed={stylePreset === preset}
+                                onClick={() => applyStylePreset(preset)}
                             >
                                 {preset}
                             </button>
                         ))}
                     </div>
-                </fieldset>
-
-                <fieldset className="panel">
-                    <legend>Hover & markers</legend>
                     <Toggle label="Hover shadow" checked={hoverTextShadow} onChange={setHoverTextShadow} />
                     <Toggle label="Marker label shadow" checked={markerLabelShadow} onChange={setMarkerLabelShadow} />
                     <Toggle label="Locator label shadow" checked={locatorLabelShadow} onChange={setLocatorLabelShadow} />
+                    <Toggle
+                        label="Locator labels"
+                        checked={locatorLabelsVisible}
+                        onChange={setLocatorLabelsVisible}
+                    />
                     <div className="color-controls">
                         <ColorInput label="Hover text" value={hoverTextColor} onChange={setHoverTextColor} />
                         <ColorInput
@@ -481,9 +573,27 @@ function Demo() {
                             disabled={!locatorLabelShadow}
                             onChange={setLocatorLabelShadowColor}
                         />
+                        <ColorInput
+                            label="Locator color"
+                            value={locatorColor}
+                            disabled={!locatorControls}
+                            onChange={setLocatorColor}
+                        />
                         <ColorInput label="Range fill" value={rangeFillColor} onChange={setRangeFillColor} />
                         <ColorInput label="Range handles" value={rangeHandleColor} onChange={setRangeHandleColor} />
                     </div>
+                    <label className="range-control">
+                        <span>Locator y offset {locatorTop}px</span>
+                        <input
+                            type="range"
+                            min="0"
+                            max="96"
+                            step="1"
+                            value={locatorTop}
+                            disabled={!locatorControls}
+                            onChange={(event) => setLocatorTop(Number(event.currentTarget.value))}
+                        />
+                    </label>
                     <label className="range-control">
                         <span>Marker y position {markerTop}px</span>
                         <input
@@ -567,12 +677,13 @@ function Demo() {
                 defaultRange={DEFAULT_RANGE}
                 defaultLocators={DEFAULT_LOCATORS}
                 analysisCache={analysisCache}
-                appearance={APPEARANCES[appearance]}
+                appearance={STYLE_PRESETS[stylePreset].appearance}
                 onReady={handleReady}
                 onPlaybackChange={setPlaying}
                 onPositionChange={handlePositionChange}
                 onRangeChange={setRange}
                 onLocatorsChange={setLocators}
+                onMarkerMove={handleMarkerMove}
                 onMetricsChange={setMetrics}
                 onError={handleError}
             />
@@ -737,7 +848,11 @@ function makeMarkerRows(
     });
 }
 
-function makeMarkerLayers(duration: number, visible: boolean): WaveformMarkerLayer[] {
+function makeMarkerLayers(
+    duration: number,
+    visible: boolean,
+    markerPositions: Record<string, number>,
+): WaveformMarkerLayer[] {
     const fallbackDuration = duration > 0 ? duration : 4;
     return [
         {
@@ -747,7 +862,7 @@ function makeMarkerLayers(duration: number, visible: boolean): WaveformMarkerLay
             visible,
             markers: Array.from({ length: 8 }, (_, index) => ({
                 id: `beat-${index + 1}`,
-                seconds: Math.min(fallbackDuration, 0.5 + index * 0.5),
+                seconds: markerPositions[`beats:beat-${index + 1}`] ?? Math.min(fallbackDuration, 0.5 + index * 0.5),
                 label: String(index + 1),
             })),
         },
@@ -758,12 +873,34 @@ function makeMarkerLayers(duration: number, visible: boolean): WaveformMarkerLay
             visible,
             opacity: 0.9,
             markers: [
-                { id: "intro", normalized: 0.12, label: "Intro" },
-                { id: "hit", normalized: 0.5, label: "Hit", color: "#38bdf8", lane: "tertiary" },
-                { id: "tail", normalized: 0.82, label: "Tail" },
+                markerFromPosition("sections", "intro", "Intro", 0.12, duration, markerPositions),
+                markerFromPosition("sections", "hit", "Hit", 0.5, duration, markerPositions, {
+                    color: "#38bdf8",
+                    lane: "tertiary",
+                }),
+                markerFromPosition("sections", "tail", "Tail", 0.82, duration, markerPositions),
             ],
         },
     ];
+}
+
+function markerFromPosition(
+    layerId: string,
+    markerId: string,
+    label: string,
+    normalized: number,
+    duration: number,
+    markerPositions: Record<string, number>,
+    extras: Pick<WaveformMarkerLayer["markers"][number], "color" | "lane"> = {},
+): WaveformMarkerLayer["markers"][number] {
+    const seconds = markerPositions[`${layerId}:${markerId}`];
+    if (typeof seconds === "number") {
+        return { id: markerId, seconds, label, ...extras };
+    }
+    if (duration > 0) {
+        return { id: markerId, seconds: normalized * duration, label, ...extras };
+    }
+    return { id: markerId, normalized, label, ...extras };
 }
 
 function makeSections(): WaveformSection[] {
