@@ -183,8 +183,11 @@ export function spanBackground(
     const width = endProgress - startProgress;
     if (width <= 0) return fill;
 
+    // Offsets are left unclamped here: a stop outside the span still positions
+    // the ones inside it correctly, and clipping below needs the true positions
+    // to interpolate against.
     const local = stops.map((stop) => ({
-        offset: clamp01((toProgress(stop.offset * duration) - startProgress) / width),
+        offset: (toProgress(stop.offset * duration) - startProgress) / width,
         opacity: stop.opacity,
     }));
 
@@ -194,10 +197,45 @@ export function spanBackground(
         return `linear-gradient(to right, ${color} 0%, ${color} 100%)`;
     }
 
-    const parts = local.map(
+    const parts = clipStopsToSpan(local).map(
         (stop) => `${withOpacity(fill, stop.opacity)} ${formatPercent(stop.offset)}`,
     );
     return `linear-gradient(to right, ${parts.join(", ")})`;
+}
+
+/**
+ * Trims stops to the span's own 0..1 range, replacing those that fall outside it
+ * with edge stops carrying the opacity the envelope actually has at the edge.
+ *
+ * Clamping an outside stop's offset instead would carry its opacity inwards: a
+ * 0→1 envelope on a span clipped at its midpoint by the viewport would start the
+ * visible part at 0 rather than the correct 0.5. Dropping the outside stops also
+ * keeps the emitted gradient short when a dense envelope is zoomed into.
+ */
+function clipStopsToSpan(stops: EnvelopeStop[]): EnvelopeStop[] {
+    return [
+        { offset: 0, opacity: opacityAt(stops, 0) },
+        ...stops.filter((stop) => stop.offset > 0 && stop.offset < 1),
+        { offset: 1, opacity: opacityAt(stops, 1) },
+    ];
+}
+
+/** Opacity of a sorted stop list at `offset`, holding the end values outside it. */
+function opacityAt(stops: EnvelopeStop[], offset: number): number {
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    if (offset <= first.offset) return first.opacity;
+    if (offset >= last.offset) return last.opacity;
+    for (let i = 1; i < stops.length; i++) {
+        const previous = stops[i - 1];
+        const next = stops[i];
+        if (offset > next.offset) continue;
+        const span = next.offset - previous.offset;
+        if (span <= 0) return next.opacity;
+        const ratio = (offset - previous.offset) / span;
+        return previous.opacity + (next.opacity - previous.opacity) * ratio;
+    }
+    return last.opacity;
 }
 
 function resolveEnvelope(

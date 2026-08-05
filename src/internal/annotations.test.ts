@@ -298,7 +298,7 @@ describe("annotation span backgrounds", () => {
                 ],
             }),
         ).toBe(
-            "linear-gradient(to right, red 0%, color-mix(in srgb, red 50%, transparent) 0%, color-mix(in srgb, red 0%, transparent) 100%)",
+            "linear-gradient(to right, color-mix(in srgb, red 50%, transparent) 0%, color-mix(in srgb, red 0%, transparent) 100%)",
         );
     });
 
@@ -334,8 +334,71 @@ describe("annotation span backgrounds", () => {
                 zoomed,
             ),
         ).toBe(
-            "linear-gradient(to right, red 0%, color-mix(in srgb, red 50%, transparent) 0%, color-mix(in srgb, red 0%, transparent) 100%)",
+            "linear-gradient(to right, color-mix(in srgb, red 50%, transparent) 0%, color-mix(in srgb, red 0%, transparent) 100%)",
         );
+    });
+
+    it("interpolates the envelope at a clipped edge with no stop on it", () => {
+        // Zoomed to 5s..10s over a span covering the whole file. The envelope
+        // ramps 0 -> 1 with no point at 5s, so the visible left edge must be the
+        // interpolated 0.5 rather than the outside stop's 0.
+        const zoomed = clampViewport(500, 1000, sampleRate, total);
+        expect(
+            background(
+                {
+                    id: "a",
+                    color: "red",
+                    spans: [{ startSeconds: 0, endSeconds: 10 }],
+                    envelope: [
+                        { seconds: 0, value: 0 },
+                        { seconds: 10, value: 1 },
+                    ],
+                },
+                zoomed,
+            ),
+        ).toBe(
+            "linear-gradient(to right, color-mix(in srgb, red 50%, transparent) 0%, red 100%)",
+        );
+    });
+
+    it("interpolates both edges when the view sits between two stops", () => {
+        // Visible 2.5s..5s of a 0 -> 1 ramp: edges at 0.25 and 0.5, no stop of
+        // the original envelope surviving in between.
+        const zoomed = clampViewport(250, 500, sampleRate, total);
+        expect(
+            background(
+                {
+                    id: "a",
+                    color: "red",
+                    spans: [{ startSeconds: 0, endSeconds: 10 }],
+                    envelope: [
+                        { seconds: 0, value: 0 },
+                        { seconds: 10, value: 1 },
+                    ],
+                },
+                zoomed,
+            ),
+        ).toBe(
+            "linear-gradient(to right, color-mix(in srgb, red 25%, transparent) 0%, color-mix(in srgb, red 50%, transparent) 100%)",
+        );
+    });
+
+    it("drops envelope stops that fall outside the visible span", () => {
+        // A dense envelope zoomed into should not emit every point: only the two
+        // interpolated edges plus whatever genuinely falls inside the view.
+        const zoomed = clampViewport(500, 700, sampleRate, total);
+        const envelope = Array.from({ length: 101 }, (_, i) => ({
+            seconds: i / 10,
+            value: i / 100,
+        }));
+        const result = background(
+            { id: "a", color: "red", spans: [{ startSeconds: 0, endSeconds: 10 }], envelope },
+            zoomed,
+        );
+        // Edges at 5s and 7s, plus the 19 original points strictly between them.
+        expect(result.split("transparent)").length - 1).toBe(21);
+        expect(result).toContain("color-mix(in srgb, red 50%, transparent) 0%");
+        expect(result.endsWith("color-mix(in srgb, red 70%, transparent) 100%)")).toBe(true);
     });
 
     it("resolves normalized envelope times", () => {
