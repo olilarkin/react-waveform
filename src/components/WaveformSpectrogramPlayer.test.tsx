@@ -604,3 +604,129 @@ test("renders locators and exposes locator controls", async () => {
     await waitFor(() => expect(container.querySelector(".wr-locators")).toBeNull());
     expect(onLocatorsChange).toHaveBeenLastCalledWith(null);
 });
+
+test("renders annotation lanes and clips them to the viewport", async () => {
+    const { container } = render(
+        <WaveformSpectrogramPlayer
+            source={new Blob(["data"], { type: "audio/wav" })}
+            annotationLanes={[
+                {
+                    id: "sections",
+                    label: "Verse",
+                    spans: [{ startSeconds: 0, endSeconds: 6.25 }],
+                },
+                {
+                    id: "gain",
+                    color: "#0af",
+                    spans: [{ startSeconds: 6.25, endSeconds: 12.5 }],
+                },
+                {
+                    id: "hidden",
+                    visible: false,
+                    spans: [{ startSeconds: 0, endSeconds: 12.5 }],
+                },
+            ]}
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    mockAudio.dispatchEvent(new Event("loadedmetadata"));
+
+    latestObserver?.onViewport?.({
+        startSample: 0,
+        endSample: 1250,
+        sampleRate: 100,
+        totalSamples: 1250,
+    });
+
+    await waitFor(() => {
+        const span = container.querySelector<HTMLElement>(
+            "[data-lane-id='sections'] .wr-annotation-span",
+        );
+        expect(span?.style.left).toBe("0%");
+        expect(span?.style.width).toBe("50%");
+    });
+
+    const player = container.querySelector<HTMLElement>(".wr-player");
+    expect(player?.style.getPropertyValue("--wr-annotation-lanes")).toBe("2");
+    expect(container.querySelector("[data-lane-id='hidden']")).toBeNull();
+    expect(
+        container.querySelector<HTMLElement>(
+            "[data-lane-id='sections'] .wr-annotation-span",
+        )?.title,
+    ).toBe("Verse");
+
+    // Zoom to the back half: the first lane's span falls outside the view, but
+    // the lane keeps its row so the band's lanes stay vertically aligned.
+    latestObserver?.onViewport?.({
+        startSample: 625,
+        endSample: 1250,
+        sampleRate: 100,
+        totalSamples: 1250,
+    });
+
+    await waitFor(() => {
+        const span = container.querySelector<HTMLElement>(
+            "[data-lane-id='gain'] .wr-annotation-span",
+        );
+        expect(span?.style.left).toBe("0%");
+        expect(span?.style.width).toBe("100%");
+    });
+    expect(
+        container.querySelector("[data-lane-id='sections'] .wr-annotation-span"),
+    ).toBeNull();
+    expect(container.querySelector("[data-lane-id='sections']")).not.toBeNull();
+    expect(player?.style.getPropertyValue("--wr-annotation-lanes")).toBe("2");
+});
+
+test("omits the annotation band when no lanes are supplied", () => {
+    const { container } = render(
+        <WaveformSpectrogramPlayer metadata={{ name: "empty.wav" }} />,
+    );
+
+    const player = container.querySelector<HTMLElement>(".wr-player");
+    expect(player?.style.getPropertyValue("--wr-annotation-lanes")).toBe("0");
+    expect(player?.style.getPropertyValue("--wr-annotation-row-height")).toBe("");
+    expect(container.querySelector(".wr-annotation-band")).toBeNull();
+});
+
+test("applies annotation row height, colour override, and labels", async () => {
+    const { container } = render(
+        <WaveformSpectrogramPlayer
+            source={new Blob(["data"], { type: "audio/wav" })}
+            annotationOptions={{ rowHeight: 14, showLabels: true, color: "#ff00aa" }}
+            annotationLanes={[
+                {
+                    id: "sections",
+                    label: "Chorus",
+                    color: "#0af",
+                    spans: [{ startNormalized: 0.5, endNormalized: 1 }],
+                },
+            ]}
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    mockAudio.dispatchEvent(new Event("loadedmetadata"));
+
+    latestObserver?.onViewport?.({
+        startSample: 0,
+        endSample: 1250,
+        sampleRate: 100,
+        totalSamples: 1250,
+    });
+
+    await waitFor(() => {
+        const span = container.querySelector<HTMLElement>(".wr-annotation-span");
+        expect(span?.style.left).toBe("50%");
+    });
+
+    const player = container.querySelector<HTMLElement>(".wr-player");
+    expect(player?.style.getPropertyValue("--wr-annotation-lanes")).toBe("1");
+    expect(player?.style.getPropertyValue("--wr-annotation-row-height")).toBe("14px");
+    // The option overrides the lane's own colour.
+    expect(
+        container.querySelector<HTMLElement>(".wr-annotation-span")?.style.background,
+    ).toBe("rgb(255, 0, 170)");
+    expect(screen.getByText("Chorus")).not.toBeNull();
+});

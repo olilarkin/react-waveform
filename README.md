@@ -91,6 +91,8 @@ export function AudioInspector() {
 - `autoPlay?: boolean` defaults to `false`
 - `followPlayback?: boolean | { enabled?: boolean; edgeFraction?: number; resumeDelayMs?: number }` defaults to `false`
 - `markerLayers?: WaveformMarkerLayer[]` defaults to `[]`
+- `annotationLanes?: WaveformAnnotationLane[]` defaults to `[]`
+- `annotationOptions?: { rowHeight?: number | string; color?: string; showLabels?: boolean }`
 - `snapToMarkers?: boolean | { enabled?: boolean; radiusPx?: number }` defaults to `false`
 - `locators?: { leftSeconds: number; rightSeconds: number } | null`
 - `defaultLocators?: { leftSeconds: number; rightSeconds: number } | null`
@@ -164,6 +166,48 @@ When `snapToMarkers` is enabled, seek taps and range endpoints snap to nearby ma
 />
 ```
 
+## Annotation Lanes
+
+`annotationLanes` renders a strip of labelled time spans between the waveform and the spectrogram — song sections, stem activity, speaker turns, or anything else the host already knows about the file. Each lane is one row. Span bounds may be given in seconds or as a normalized `0...1` file position, and spans are mapped through the same viewport as the waveform, so they clip and rescale as users zoom.
+
+Overlapping spans within a lane are resolved before rendering: they are sorted by start, spans sharing a start are de-duplicated (first wins), and each span's end is truncated to the next span's start so a row never draws over itself.
+
+A lane may carry an `envelope`, a series of `0...1` opacity points that shade its spans left to right — useful for showing a level, confidence, or density curve alongside the span itself.
+
+Lanes hold their row even when zoomed somewhere they have no spans, so rows stay vertically aligned. Set `visible: false` to drop a lane and its row entirely. Lane labels appear as a native tooltip on each span; set `annotationOptions.showLabels` to draw them inline as well, in which case raise `rowHeight` (default `8px`) to leave room for the text.
+
+```tsx
+<WaveformSpectrogramPlayer
+  source={file}
+  annotationOptions={{ rowHeight: 14, showLabels: true }}
+  annotationLanes={[
+    {
+      id: "vocals",
+      label: "Vocals",
+      color: "#f97316",
+      spans: [
+        { startSeconds: 12, endSeconds: 34 },
+        { startSeconds: 55, endSeconds: 82 },
+      ],
+    },
+    {
+      id: "pad",
+      label: "Pad",
+      color: "#a855f7",
+      spans: [{ startNormalized: 0, endNormalized: 1 }],
+      envelope: [
+        { normalized: 0, value: 0 },
+        { normalized: 0.3, value: 1 },
+        { normalized: 0.7, value: 1 },
+        { normalized: 1, value: 0 },
+      ],
+    },
+  ]}
+/>
+```
+
+The span layout is ported from the timeline annotations in [`@counterpoint-studio/audio-file-mcp-app`](https://github.com/counterpoint-studio/audio-file-mcp-app); the rendering here is viewport-aware rather than keyed to the whole file.
+
 ## Styling
 
 Import `@olilarkin/waveform-react/style.css`. The component is scoped under `.wr-player` and defaults to a compact `240px` height.
@@ -187,6 +231,9 @@ Useful CSS variables:
   --wr-range-fill-opacity: 22%;
   --wr-range-handle: #38bdf8;
   --wr-spectrogram-height: 60px;
+  --wr-annotation-row-height: 8px;
+  --wr-annotation-fill: #8ed7f7;
+  --wr-annotation-label-color: currentColor;
   --wr-color-text: #111;
   --wr-color-text-muted: #666;
   --wr-color-border: #dcdcdc;

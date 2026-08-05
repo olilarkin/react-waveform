@@ -20,6 +20,12 @@ import {
     normalizeAnalysisCacheOptions,
     type AnalysisCacheOptions,
 } from "../internal/analysis-cache";
+import {
+    mapAnnotationLanes,
+    type AnnotationEnvelopePointInput,
+    type AnnotationLaneInput,
+    type AnnotationSpanInput,
+} from "../internal/annotations";
 import type {
     WaveformColorMode,
     WaveformSectionRange,
@@ -117,6 +123,24 @@ export type WaveformSection = WaveformSectionRange & {
     label?: string;
 };
 
+/** A time span in an annotation lane; bounds may be given in seconds or normalized. */
+export type WaveformAnnotationSpan = AnnotationSpanInput;
+
+/**
+ * A point in a lane's opacity envelope. `value` is the opacity in [0,1] at that
+ * time; the lane's spans are shaded by interpolating between points.
+ */
+export type WaveformAnnotationEnvelopePoint = AnnotationEnvelopePointInput;
+
+/** One row of the annotation band. */
+export type WaveformAnnotationLane = AnnotationLaneInput;
+
+export type WaveformAnnotationOptions = {
+    rowHeight?: number | string;
+    color?: string;
+    showLabels?: boolean;
+};
+
 export type WaveformPlayheadFollowOptions = {
     enabled?: boolean;
     edgeFraction?: number;
@@ -189,6 +213,8 @@ export type WaveformSpectrogramPlayerProps = {
     analysisCache?: AnalysisCacheOptions;
     followPlayback?: boolean | WaveformPlayheadFollowOptions;
     markerLayers?: WaveformMarkerLayer[];
+    annotationLanes?: WaveformAnnotationLane[];
+    annotationOptions?: WaveformAnnotationOptions;
     snapToMarkers?: boolean | WaveformMarkerSnapOptions;
     range?: WaveformRangeSelection;
     defaultRange?: WaveformRangeSelection;
@@ -211,6 +237,7 @@ export type WaveformSpectrogramPlayerProps = {
 
 type ReadyPartial = Omit<WaveformSpectrogramReadyInfo, "duration">;
 const EMPTY_SECTIONS: WaveformSection[] = [];
+const EMPTY_ANNOTATION_LANES: WaveformAnnotationLane[] = [];
 
 export const WaveformSpectrogramPlayer = forwardRef<
     WaveformSpectrogramPlayerHandle,
@@ -233,6 +260,8 @@ export const WaveformSpectrogramPlayer = forwardRef<
         analysisCache = true,
         followPlayback = false,
         markerLayers = [],
+        annotationLanes = EMPTY_ANNOTATION_LANES,
+        annotationOptions,
         snapToMarkers = false,
         range,
         defaultRange = null,
@@ -684,6 +713,10 @@ export const WaveformSpectrogramPlayer = forwardRef<
         () => mapMarkerLayers(markerLayers, duration, sampleRate, viewport, overlayOptions?.markerColor),
         [markerLayers, duration, sampleRate, viewport, overlayOptions?.markerColor],
     );
+    const renderedAnnotationLanes = useMemo(
+        () => mapAnnotationLanes(annotationLanes, duration, sampleRate, viewport, annotationOptions?.color),
+        [annotationLanes, duration, sampleRate, viewport, annotationOptions?.color],
+    );
     const timelineTicks = useMemo(
         () => makeTimelineTicks(timelineUnit, duration, sampleRate, viewport),
         [timelineUnit, duration, sampleRate, viewport],
@@ -696,9 +729,21 @@ export const WaveformSpectrogramPlayer = forwardRef<
     const timelineVisible = timelineOptions?.visible !== false;
     const overlayStyle = useMemo(() => overlayOptionsToStyle(overlayOptions), [overlayOptions]);
     const appearanceStyle = useMemo(() => appearanceToStyle(appearance), [appearance]);
+    // The lane count drives the band's height, and the waveform's height is
+    // derived from it, so it has to live on the root rather than on the band.
+    const annotationStyle = useMemo(
+        () => annotationOptionsToStyle(annotationOptions, renderedAnnotationLanes.length),
+        [annotationOptions, renderedAnnotationLanes.length],
+    );
     const rootStyle = useMemo(
-        () => ({ ...appearanceStyle, ...style, ...timelineStyle, ...overlayStyle }) as CSSProperties,
-        [appearanceStyle, style, timelineStyle, overlayStyle],
+        () => ({
+            ...appearanceStyle,
+            ...style,
+            ...timelineStyle,
+            ...overlayStyle,
+            ...annotationStyle,
+        }) as CSSProperties,
+        [appearanceStyle, style, timelineStyle, overlayStyle, annotationStyle],
     );
 
     return (
@@ -780,6 +825,34 @@ export const WaveformSpectrogramPlayer = forwardRef<
                 <div ref={spectrogramWrapRef} id="spectrogram-wrap">
                     <canvas id="spectrogram" />
                 </div>
+                {renderedAnnotationLanes.length > 0 ? (
+                    <div className="wr-annotation-band" aria-hidden="true">
+                        {renderedAnnotationLanes.map((lane) => (
+                            <div
+                                key={lane.id}
+                                className="wr-annotation-lane"
+                                data-lane-id={lane.id}
+                            >
+                                {lane.spans.map((span) => (
+                                    <div
+                                        key={span.key}
+                                        className="wr-annotation-span"
+                                        title={lane.label}
+                                        style={{
+                                            left: `${span.startProgress * 100}%`,
+                                            width: `${(span.endProgress - span.startProgress) * 100}%`,
+                                            background: span.background,
+                                        }}
+                                    >
+                                        {annotationOptions?.showLabels && lane.label ? (
+                                            <span className="wr-annotation-label">{lane.label}</span>
+                                        ) : null}
+                                    </div>
+                                ))}
+                            </div>
+                        ))}
+                    </div>
+                ) : null}
                 {timelineVisible ? (
                     <div className="wr-timeline-strip" aria-hidden="true">
                         <div className="wr-timeline-axis">
@@ -1001,6 +1074,19 @@ function timelineOptionsToStyle(
     setCssVar(vars, "--wr-timeline-color", options.textColor);
     setCssVar(vars, "--wr-timeline-border", options.borderColor);
     return Object.keys(vars).length > 0 ? vars as CSSProperties : undefined;
+}
+
+function annotationOptionsToStyle(
+    options: WaveformAnnotationOptions | undefined,
+    laneCount: number,
+): CSSProperties {
+    const vars: Record<string, string> = {
+        // Resolves the band's height, and is subtracted from the waveform's, so
+        // a count of 0 leaves the layout exactly as it was without annotations.
+        "--wr-annotation-lanes": String(laneCount),
+    };
+    setCssLengthVar(vars, "--wr-annotation-row-height", options?.rowHeight);
+    return vars as CSSProperties;
 }
 
 function overlayOptionsToStyle(
