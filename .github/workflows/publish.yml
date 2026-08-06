@@ -23,7 +23,7 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
-      # npm >= 11.5.1 is needed for trusted publishing (OIDC).
+      # npm >= 11.5.1 is required for trusted publishing (OIDC).
       - run: npm install -g npm@latest
 
       - run: pnpm install --frozen-lockfile
@@ -44,8 +44,5 @@ jobs:
             exit 1
           fi
 
-      # Uses trusted publishing (OIDC) when configured on npmjs.com; otherwise
-      # falls back to the NPM_TOKEN secret.
+      # Authenticates via trusted publishing (OIDC) — no token involved.
       - run: npm publish --ignore-scripts --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

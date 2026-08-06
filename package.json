@@ -1,6 +1,6 @@
 {
   "name": "@olilarkin/react-waveform",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "React audio waveform and synchronized spectrogram player.",
   "license": "ISC",
   "author": "Oli Larkin",
