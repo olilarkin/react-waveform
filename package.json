@@ -5,6 +5,7 @@
   "license": "ISC",
   "author": "Oli Larkin",
   "type": "module",
+  "packageManager": "pnpm@11.6.0",
   "keywords": [
     "react",
     "audio",
