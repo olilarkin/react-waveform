@@ -1,4 +1,4 @@
-import { StreamSource, type StreamSourceOptions } from "mediabunny";
+import { CustomSource, type CustomSourceOptions } from "mediabunny";
 import type { ChunkStore } from "./chunk-store";
 import type { ChunkLoader } from "./chunk-loader";
 
@@ -11,7 +11,7 @@ export type ChunkedSourceDeps = {
 
 export function createChunkedSourceOptions(
     deps: ChunkedSourceDeps,
-): StreamSourceOptions {
+): CustomSourceOptions {
     const { store, loader, onChunk } = deps;
     return {
         getSize: () => store.totalSize,
@@ -29,8 +29,8 @@ export function createChunkedSourceOptions(
     };
 }
 
-export function createChunkedSource(deps: ChunkedSourceDeps): StreamSource {
-    return new StreamSource(createChunkedSourceOptions(deps));
+export function createChunkedSource(deps: ChunkedSourceDeps): CustomSource {
+    return new CustomSource(createChunkedSourceOptions(deps));
 }
 
 function waitForCoverage(

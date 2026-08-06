@@ -1,4 +1,4 @@
-# @olilarkin/waveform-react
+# @olilarkin/react-waveform
 
 React component for an audio file player with a synchronized waveform and reassigned spectrogram display.
 
@@ -7,15 +7,15 @@ It is based on the audio analysis and WebAssembly DSP approach from `@counterpoi
 ## Install
 
 ```bash
-npm install @olilarkin/waveform-react
+npm install @olilarkin/react-waveform
 ```
 
 ```tsx
 import {
   WaveformSpectrogramPlayer,
   type WaveformSpectrogramPlayerHandle,
-} from "@olilarkin/waveform-react";
-import "@olilarkin/waveform-react/style.css";
+} from "@olilarkin/react-waveform";
+import "@olilarkin/react-waveform/style.css";
 ```
 
 ## Usage
@@ -25,8 +25,8 @@ import { useRef, useState } from "react";
 import {
   WaveformSpectrogramPlayer,
   type WaveformSpectrogramPlayerHandle,
-} from "@olilarkin/waveform-react";
-import "@olilarkin/waveform-react/style.css";
+} from "@olilarkin/react-waveform";
+import "@olilarkin/react-waveform/style.css";
 
 export function AudioInspector() {
   const [file, setFile] = useState<File | null>(null);
@@ -166,7 +166,7 @@ When `snapToMarkers` is enabled, seek taps and range endpoints snap to nearby ma
 
 ## Styling
 
-Import `@olilarkin/waveform-react/style.css`. The component is scoped under `.wr-player` and defaults to a compact `240px` height.
+Import `@olilarkin/react-waveform/style.css`. The component is scoped under `.wr-player` and defaults to a compact `240px` height.
 
 Useful CSS variables:
 

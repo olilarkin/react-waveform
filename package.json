@@ -1,10 +1,30 @@
 {
-  "name": "@olilarkin/waveform-react",
-  "version": "0.1.0",
+  "name": "@olilarkin/react-waveform",
+  "version": "0.0.0",
   "description": "React audio waveform and synchronized spectrogram player.",
   "license": "ISC",
   "author": "Oli Larkin",
   "type": "module",
+  "keywords": [
+    "react",
+    "audio",
+    "waveform",
+    "spectrogram",
+    "player",
+    "web-audio"
+  ],
+  "homepage": "https://github.com/olilarkin/react-waveform#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/olilarkin/react-waveform.git"
+  },
+  "bugs": {
+    "url": "https://github.com/olilarkin/react-waveform/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "files": [
     "dist",
     "README.md",
@@ -30,7 +50,8 @@
     "build:dsp": "scripts/build-wasm.sh && scripts/build-js-dsp.sh",
     "typecheck": "tsc -p tsconfig.lib.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",
-    "dev": "vite --host 127.0.0.1 examples/basic"
+    "dev": "vite --host 127.0.0.1 examples/basic",
+    "prepack": "npm run build"
   },
   "peerDependencies": {
     "react": ">=18.2.0 || >=19.0.0",
@@ -38,7 +59,7 @@
   },
   "dependencies": {
     "audio-type": "^2.4.1",
-    "mediabunny": "^1.45.2"
+    "mediabunny": "^1.52.3"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.0",
