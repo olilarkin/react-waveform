@@ -51,6 +51,7 @@
     "typecheck": "tsc -p tsconfig.lib.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",
     "dev": "vite --host 127.0.0.1 examples/basic",
+    "build:demo": "vite build examples/basic --base=/react-waveform/",
     "prepack": "npm run build"
   },
   "peerDependencies": {
