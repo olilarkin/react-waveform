@@ -4,6 +4,8 @@ import {
     WaveformSpectrogramPlayer,
     type SpectrogramColorMap,
     type SpectrogramOptions,
+    type WaveformAnnotationLane,
+    type WaveformAnnotationOptions,
     type WaveformAppearanceOptions,
     type WaveformDrawingMode,
     type WaveformLocators,
@@ -133,6 +135,8 @@ function Demo() {
     const [locatorTop, setLocatorTop] = useState(0);
     const [analysisCache, setAnalysisCache] = useState(true);
     const [markersVisible, setMarkersVisible] = useState(true);
+    const [annotationsVisible, setAnnotationsVisible] = useState(true);
+    const [annotationLabels, setAnnotationLabels] = useState(false);
     const [timelineUnit, setTimelineUnit] = useState<WaveformTimelineUnit>("seconds");
     const [timelineVisible, setTimelineVisible] = useState(true);
     const [timelineHeight, setTimelineHeight] = useState(30);
@@ -184,6 +188,14 @@ function Demo() {
     const sections = useMemo(
         () => makeSections(),
         [],
+    );
+    const annotationLanes = useMemo(
+        () => (annotationsVisible ? makeAnnotationLanes() : EMPTY_ANNOTATION_LANES),
+        [annotationsVisible],
+    );
+    const annotationOptions = useMemo<WaveformAnnotationOptions>(
+        () => ({ rowHeight: annotationLabels ? 14 : 8, showLabels: annotationLabels }),
+        [annotationLabels],
     );
     const spectrogramOptions = useMemo<SpectrogramOptions>(
         () => ({
@@ -412,6 +424,12 @@ function Demo() {
                     <legend>Overlays</legend>
                     <Toggle label="Marker layers" checked={markersVisible} onChange={setMarkersVisible} />
                     <Toggle label="Locators" checked={locatorControls} onChange={setLocatorControls} />
+                    <Toggle label="Annotation lanes" checked={annotationsVisible} onChange={setAnnotationsVisible} />
+                    <Toggle
+                        label="Annotation labels"
+                        checked={annotationLabels}
+                        onChange={setAnnotationLabels}
+                    />
                     <div className="button-row">
                         <button type="button" onClick={setDemoLocators} disabled={!duration}>
                             Set locators
@@ -673,6 +691,8 @@ function Demo() {
                 followPlayback={followPlaybackOptions}
                 snapToMarkers={markerSnapOptions}
                 markerLayers={markerLayers}
+                annotationLanes={annotationLanes}
+                annotationOptions={annotationOptions}
                 locatorControls={locatorOptions}
                 defaultRange={DEFAULT_RANGE}
                 defaultLocators={DEFAULT_LOCATORS}
@@ -925,6 +945,41 @@ function makeSections(): WaveformSection[] {
             endNormalized: 1,
             color: "#f97316",
             label: "Tail",
+        },
+    ];
+}
+
+const EMPTY_ANNOTATION_LANES: WaveformAnnotationLane[] = [];
+
+function makeAnnotationLanes(): WaveformAnnotationLane[] {
+    return [
+        {
+            id: "drums",
+            label: "Drums",
+            color: "#38bdf8",
+            spans: [{ startNormalized: 0.05, endNormalized: 1 }],
+        },
+        {
+            id: "vocals",
+            label: "Vocals",
+            color: "#f97316",
+            spans: [
+                { startNormalized: 0.12, endNormalized: 0.34 },
+                { startNormalized: 0.55, endNormalized: 0.82 },
+            ],
+        },
+        {
+            // An envelope shades the lane's spans, here fading a pad in and out.
+            id: "pad",
+            label: "Pad",
+            color: "#a855f7",
+            spans: [{ startNormalized: 0, endNormalized: 1 }],
+            envelope: [
+                { normalized: 0, value: 0 },
+                { normalized: 0.3, value: 1 },
+                { normalized: 0.7, value: 1 },
+                { normalized: 1, value: 0 },
+            ],
         },
     ];
 }

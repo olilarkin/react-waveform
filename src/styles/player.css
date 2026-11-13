@@ -14,6 +14,12 @@
     --wr-accent: var(--wr-color-accent, #38bdf8);
     --wr-timeline-height: 30px;
     --wr-spectrogram-height: 60px;
+    --wr-annotation-row-height: 8px;
+    /* `--wr-annotation-lanes` is set on the player root by the component (0 when
+       no lanes are supplied), so this resolves to 0 and the layout is unchanged
+       for players without annotations. */
+    --wr-annotations-height: calc(var(--wr-annotation-lanes, 0) * var(--wr-annotation-row-height));
+    --wr-annotation-fill: color-mix(in srgb, var(--wr-accent) 75%, white);
     width: 100%;
     height: 240px;
     box-sizing: border-box;
@@ -243,6 +249,7 @@
 .wr-seek-bar:not([data-visuals-ready="true"]) .wr-timeline-strip,
 .wr-seek-bar:not([data-visuals-ready="true"]) .wr-locators,
 .wr-seek-bar:not([data-visuals-ready="true"]) .wr-marker-layers,
+.wr-seek-bar:not([data-visuals-ready="true"]) .wr-annotation-band,
 .wr-seek-bar:not([data-visuals-ready="true"]) #loop-region,
 .wr-seek-bar:not([data-visuals-ready="true"]) #stats-sample,
 .wr-seek-bar:not([data-visuals-ready="true"]) #loop-region-stats {
@@ -278,7 +285,7 @@
     top: var(--wr-timeline-height);
     left: 0;
     width: 100%;
-    height: calc(100% - var(--wr-spectrogram-height) - var(--wr-timeline-height));
+    height: calc(100% - var(--wr-spectrogram-height) - var(--wr-timeline-height) - var(--wr-annotations-height));
     pointer-events: none;
     display: block;
 }
@@ -287,7 +294,7 @@
 .wr-seek-bar[data-view-mode="spectrum"] #spectrogram-wrap {
     top: var(--wr-timeline-height);
     bottom: auto;
-    height: calc(100% - var(--wr-timeline-height));
+    height: calc(100% - var(--wr-timeline-height) - var(--wr-annotations-height));
 }
 
 .wr-seek-bar[data-view-mode="spectrum"] #waveform,
@@ -304,6 +311,54 @@
     background: var(--wr-spectrogram-background, #000);
     border-top: 1px solid var(--wr-border);
     overflow: hidden;
+}
+
+/* Lane strip sitting between the waveform and the spectrogram, and at the foot
+   of the seek bar when only one of the two is shown. */
+.wr-annotation-band {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: var(--wr-spectrogram-height);
+    height: var(--wr-annotations-height);
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 1;
+}
+
+.wr-seek-bar[data-view-mode="waveform"] .wr-annotation-band,
+.wr-seek-bar[data-view-mode="spectrum"] .wr-annotation-band {
+    bottom: 0;
+}
+
+.wr-annotation-lane {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+}
+
+.wr-annotation-span {
+    position: absolute;
+    top: 15%;
+    bottom: 15%;
+    overflow: hidden;
+    pointer-events: auto;
+}
+
+.wr-annotation-label {
+    position: absolute;
+    top: 50%;
+    left: 3px;
+    transform: translateY(-50%);
+    max-width: calc(100% - 6px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 9px;
+    line-height: 1;
+    color: var(--wr-annotation-label-color, var(--wr-ink));
 }
 
 .wr-timeline-strip {
