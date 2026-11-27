@@ -87,7 +87,9 @@ export function AudioInspector() {
 - `spectrogramOptions?: { colorMap?: "inferno" | "jet" | "magma" | "viridis" | "grayscale"; contrast?: number; range?: number }`
 - `range?: { startSeconds: number; endSeconds: number } | null`
 - `defaultRange?: { startSeconds: number; endSeconds: number } | null`
+- `viewMode?: "waveform" | "spectrum" | "both"` controlled display mode; pair with `onViewModeChange`
 - `defaultViewMode?: "waveform" | "spectrum" | "both"` defaults to `"both"`
+- `viewModeControls?: boolean` shows the built-in Waveform / Spectrum / Both buttons; defaults to `true`
 - `autoPlay?: boolean` defaults to `false`
 - `followPlayback?: boolean | { enabled?: boolean; edgeFraction?: number; resumeDelayMs?: number }` defaults to `false`
 - `markerLayers?: WaveformMarkerLayer[]` defaults to `[]`
@@ -102,6 +104,7 @@ export function AudioInspector() {
 - `onPlaybackChange(playing)`
 - `onPositionChange(position)`
 - `onRangeChange(range)`
+- `onViewModeChange(viewMode)`
 - `onRegionChange(region)`
 - `onLocatorsChange(locators)`
 - `onMarkerMove(layerId, markerId, seconds)`

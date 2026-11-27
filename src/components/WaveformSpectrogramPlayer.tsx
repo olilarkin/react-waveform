@@ -178,7 +178,9 @@ export type WaveformSpectrogramPlayerProps = {
     rangeSelection?: boolean;
     loopPlayback?: boolean;
     loopSelection?: boolean;
+    viewMode?: WaveformSpectrogramViewMode;
     defaultViewMode?: WaveformSpectrogramViewMode;
+    viewModeControls?: boolean;
     timelineUnit?: WaveformTimelineUnit;
     timelineOptions?: WaveformTimelineOptions;
     overlayOptions?: WaveformOverlayOptions;
@@ -202,6 +204,7 @@ export type WaveformSpectrogramPlayerProps = {
     onPlaybackChange?(playing: boolean): void;
     onPositionChange?(position: WaveformSpectrogramPosition): void;
     onRangeChange?(range: WaveformRangeSelection): void;
+    onViewModeChange?(viewMode: WaveformSpectrogramViewMode): void;
     onRegionChange?(region: WaveformSpectrogramRegion): void;
     onLocatorsChange?(locators: WaveformLocators): void;
     onMarkerMove?(layerId: string, markerId: string, seconds: number): void;
@@ -222,7 +225,9 @@ export const WaveformSpectrogramPlayer = forwardRef<
         rangeSelection,
         loopPlayback,
         loopSelection,
+        viewMode: viewModeProp,
         defaultViewMode = "both",
+        viewModeControls = true,
         timelineUnit = "seconds",
         timelineOptions,
         overlayOptions,
@@ -246,6 +251,7 @@ export const WaveformSpectrogramPlayer = forwardRef<
         onPlaybackChange,
         onPositionChange,
         onRangeChange,
+        onViewModeChange,
         onRegionChange,
         onLocatorsChange,
         onMarkerMove,
@@ -273,7 +279,13 @@ export const WaveformSpectrogramPlayer = forwardRef<
     const [duration, setDuration] = useState(0);
     const [error, setError] = useState<WaveformSpectrogramError | null>(null);
     const [loadedName, setLoadedName] = useState<string | undefined>(metadata?.name);
-    const [viewMode, setViewMode] = useState<WaveformSpectrogramViewMode>(defaultViewMode);
+    const [internalViewMode, setInternalViewMode] =
+        useState<WaveformSpectrogramViewMode>(defaultViewMode);
+    const viewMode = viewModeProp ?? internalViewMode;
+    const selectViewMode = (nextViewMode: WaveformSpectrogramViewMode) => {
+        if (viewModeProp === undefined) setInternalViewMode(nextViewMode);
+        onViewModeChange?.(nextViewMode);
+    };
     const [analysisReady, setAnalysisReady] = useState(false);
     const [viewport, setViewport] = useState<TimelineViewport | null>(null);
     const [sampleRate, setSampleRate] = useState(1);
@@ -740,29 +752,31 @@ export const WaveformSpectrogramPlayer = forwardRef<
                         </div>
                     </div>
                 </div>
-                <div className="wr-view-mode" role="group" aria-label="Display mode">
-                    <button
-                        type="button"
-                        aria-pressed={viewMode === "waveform"}
-                        onClick={() => setViewMode("waveform")}
-                    >
-                        Waveform
-                    </button>
-                    <button
-                        type="button"
-                        aria-pressed={viewMode === "spectrum"}
-                        onClick={() => setViewMode("spectrum")}
-                    >
-                        Spectrum
-                    </button>
-                    <button
-                        type="button"
-                        aria-pressed={viewMode === "both"}
-                        onClick={() => setViewMode("both")}
-                    >
-                        Both
-                    </button>
-                </div>
+                {viewModeControls && (
+                    <div className="wr-view-mode" role="group" aria-label="Display mode">
+                        <button
+                            type="button"
+                            aria-pressed={viewMode === "waveform"}
+                            onClick={() => selectViewMode("waveform")}
+                        >
+                            Waveform
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={viewMode === "spectrum"}
+                            onClick={() => selectViewMode("spectrum")}
+                        >
+                            Spectrum
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={viewMode === "both"}
+                            onClick={() => selectViewMode("both")}
+                        >
+                            Both
+                        </button>
+                    </div>
+                )}
             </header>
             <div
                 ref={seekBarRef}

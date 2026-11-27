@@ -242,6 +242,45 @@ test("supports controlled range selection and range callbacks", async () => {
     expect(onRangeChange).toHaveBeenLastCalledWith(null);
 });
 
+test("supports controlled view mode without remounting the player", async () => {
+    const onViewModeChange = vi.fn();
+    const source = new Blob(["data"], { type: "audio/wav" });
+    const { container, rerender } = render(
+        <WaveformSpectrogramPlayer
+            source={source}
+            viewMode="waveform"
+            onViewModeChange={onViewModeChange}
+        />,
+    );
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    const seekBar = container.querySelector(".wr-seek-bar");
+    expect(seekBar?.getAttribute("data-view-mode")).toBe("waveform");
+
+    fireEvent.click(screen.getByRole("button", { name: "Spectrum" }));
+    expect(onViewModeChange).toHaveBeenLastCalledWith("spectrum");
+    expect(seekBar?.getAttribute("data-view-mode")).toBe("waveform");
+
+    rerender(
+        <WaveformSpectrogramPlayer
+            source={source}
+            viewMode="spectrum"
+            onViewModeChange={onViewModeChange}
+        />,
+    );
+    expect(container.querySelector(".wr-seek-bar")).toBe(seekBar);
+    expect(seekBar?.getAttribute("data-view-mode")).toBe("spectrum");
+    expect(destroy).not.toHaveBeenCalled();
+});
+
+test("hides the built-in view mode buttons when viewModeControls is false", async () => {
+    const source = new Blob(["data"], { type: "audio/wav" });
+    render(<WaveformSpectrogramPlayer source={source} viewModeControls={false} />);
+
+    await waitFor(() => expect(screen.getByText("fixture.wav")).not.toBeNull());
+    expect(screen.queryByRole("group", { name: "Display mode" })).toBeNull();
+});
+
 test("toggles playback with the space bar", async () => {
     render(
         <WaveformSpectrogramPlayer
